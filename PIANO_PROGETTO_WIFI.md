@@ -2,8 +2,8 @@ Progetto: Web app per il censimento delle connessioni Wi-Fi domestiche
 
 **Documento di pianificazione – versione 1.8**  
 **Data:** 8 dicembre 2026  
-**Ultimo aggiornamento:** 08/12/2026 14:13  
-**Stato:** Fasi 1, 2, 3, 4 e 5 completate e approvate; **Fase 6 – Utilizzo su smartphone e PC** sviluppata e verificata (PWA offline, adattamento Pixel 7 ↔ Windows 11, workflow GitHub Pages, 44 test Vitest verdi), pronta per creazione repository GitHub e pubblicazione su GitHub Pages (Opzione A: trasferimento JSON/CSV in Fase 7).
+**Ultimo aggiornamento:** 08/12/2026 14:25  
+**Stato:** Fasi 1, 2, 3, 4 e 5 completate e approvate; **Fase 6 – Utilizzo su smartphone e PC** sviluppata, verificata e caricata su GitHub (`YanoFred/censimento-wifi-pwa`), in attesa dell'attivazione di GitHub Pages da Settings e prova su Pixel 7 / Windows 11 (Opzione A: trasferimento JSON/CSV in Fase 7).
 
 ---
 
@@ -297,7 +297,7 @@ Attività completate nella Fase 5:
 
 ### Fase 6 – Utilizzo su smartphone e PC
 
-**Stato:** **Sviluppo PWA e predisposizione GitHub Pages completati e verificati (`08/12/2026 14:13`); in attesa di pubblicazione su GitHub Pages e prova su Pixel 7 / Windows 11.**
+**Stato:** **Codice PWA caricato su GitHub (`08/12/2026 14:25`); in attesa di attivazione GitHub Pages (`GitHub Actions`) e prova su Pixel 7 / Windows 11.**
 
 Attività completate nella Fase 6 (Opzione A approvata):
 - **Configurazione PWA installabile (`public/manifest.webmanifest`, `public/icon.svg`, `public/icons/*.png`, `index.html`, `vite.config.ts`):** manifest italiano `standalone` con icone `192×192`, `512×512` e `maskable` per Android/Pixel 7, percorsi relativi `base: './'` compatibili sia in locale sia su GitHub Pages, versione app `v0.6.0`;
@@ -305,7 +305,7 @@ Attività completate nella Fase 6 (Opzione A approvata):
 - **Adattamento Pixel 7 ↔ Windows 11 e controlli UI (`src/domain/pwa.ts`, `src/hooks/usePwa.ts`, `Header.tsx`, `ArchiveInfoDialog.tsx`, `App.tsx`, `global.css`):** scelta automatica della vista iniziale (*Card* su Pixel 7, *Tabella* su schermi desktop ≥ 1280 px con salvataggio preferenza in `localStorage`), indicatore *Offline*, banner aggiornamento app, pulsante guidato *Installa app* su `beforeinstallprompt` e istruzioni di installazione per Android/Windows;
 - **Workflow GitHub Pages (`.github/workflows/deploy-pages.yml`):** build e verifica automatica (`typecheck`, `test`, `build`) con pubblicazione della sola cartella `dist/` (esclusi `local_references/`, backup e futuro `verifica-router/`);
 - **Verifica automatica completa:** `typecheck`, `eslint`, 44 test Vitest su 7 file (incluso `tests/unit/pwa.test.ts` e test UI offline/PWA in `AppFlow.test.tsx`) e `build` produzione (`dist/`) superati.
-- **Resta da eseguire (su conferma utente):** creazione del repository remoto su GitHub, attivazione GitHub Pages e prova pratica su Pixel 7 e Windows 11; il modulo di trasferimento file JSON/CSV con SHA-256 seguirà nella **Fase 7** (Opzione A).
+- **Resta da eseguire:** attivare GitHub Pages dal pannello del repository (`Settings → Pages → Source: GitHub Actions`), verificare il deploy su `https://yanofred.github.io/censimento-wifi-pwa/` ed eseguire la prova pratica su Pixel 7 e Windows 11; il modulo di trasferimento file JSON/CSV con SHA-256 seguirà nella **Fase 7** (Opzione A).
 
 ### Fase 7 – Backup, sicurezza e collaudo
 
@@ -356,11 +356,11 @@ La qualità del riconoscimento del MAC address e l'affidabilità di esportazione
 
 ## 8. Ultime operazioni recenti
 
+- `F6-05` (`08/12/2026 14:25`): Collegamento repository remoto `https://github.com/YanoFred/censimento-wifi-pwa.git`, verifica privacy su `git ls-files` e primo push di `main` su GitHub.
 - `M-09` (`08/12/2026 14:13`): Aggiornamento `PIANO_PROGETTO_WIFI.md` (v1.8) e `Registro_Operazioni.md` al termine dello sviluppo e verifica PWA Fase 6.
 - `F6-04` (`08/12/2026 14:13`): Verifica completa Fase 6 (`typecheck`, `eslint`, 44 test Vitest su 7 file verdi, `build` produzione con asset PWA in `dist/`).
 - `F6-03` (`08/12/2026 14:10`): Implementazione modulo `src/domain/pwa.ts`, hook `src/hooks/usePwa.ts`, adattamento vista iniziale Pixel 7 ↔ Windows 11 e controlli UI offline/installazione in `Header.tsx`, `ArchiveInfoDialog.tsx` e `App.tsx`.
 - `F6-02` (`08/12/2026 14:09`): Creazione Service Worker offline `public/sw.js` (app shell + risorse OCR) e workflow GitHub Pages `.github/workflows/deploy-pages.yml`.
-- `F6-01` (`08/12/2026 14:09`): Configurazione manifest `public/manifest.webmanifest`, generazione icone PWA (`192×192`, `512×512`, `maskable`, `icon.svg`), aggiornamento `index.html`, `vite.config.ts` (`base: './'`) e versione `0.6.0`.
 
 Per la cronologia completa vedere [Registro_Operazioni.md](Registro_Operazioni.md).
 
