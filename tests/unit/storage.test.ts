@@ -5,6 +5,8 @@ import {
   deleteDevice,
   loadArchive,
   markDeviceInactive,
+  reactivateDevice,
+  replaceDevice,
   resetDatabaseConnection,
   updateDeviceManual,
 } from '../../src/domain/storage';
@@ -149,5 +151,58 @@ describe('storage IndexedDB a 4 cassetti', () => {
     const loaded = await loadArchive();
     expect(loaded.counts.devices).toBe(1);
     expect(loaded.settings.lastDeviceNumber).toBe(2);
+  });
+
+  it('traccia verifica periodica, cambi tipo MAC/modalità IP, riattivazione e sostituzione (Regole 8 e 9)', async () => {
+    const first = await createDeviceManual(makeSampleInput());
+
+    // Conferma senza variazioni -> evento periodic_check
+    const checked = await updateDeviceManual(
+      first.device.id,
+      makeSampleInput({ detectionMethod: 'photo' }),
+    );
+    expect(checked.history.some((h) => h.eventType === 'periodic_check')).toBe(
+      true,
+    );
+
+    // Cambio tipo MAC e modalità IPv4
+    const updatedModes = await updateDeviceManual(
+      first.device.id,
+      makeSampleInput({
+        macType: 'random',
+        ipMode: 'manual',
+      }),
+    );
+    expect(
+      updatedModes.history.some((h) => h.eventType === 'mac_type_change'),
+    ).toBe(true);
+    expect(
+      updatedModes.history.some((h) => h.eventType === 'ip_mode_change'),
+    ).toBe(true);
+
+    // Dismissione e riattivazione
+    const inactive = await markDeviceInactive(
+      first.device.id,
+      'Scollegato per test',
+    );
+    expect(inactive.device.status).toBe('inactive');
+
+    const reactivated = await reactivateDevice(first.device.id);
+    expect(reactivated.device.status).toBe('active');
+
+    // Sostituzione (Regola 8): crea DEV-000002 e dismette DEV-000001
+    const replaced = await replaceDevice(
+      first.device.id,
+      makeSampleInput({
+        name: 'PC Studio Nuovo Demo',
+        macAddress: '00:11:22:33:44:AA',
+        ipAddress: '192.168.100.20',
+      }),
+      { markOldInactive: true },
+    );
+
+    expect(replaced.created.device.code).toBe('DEV-000002');
+    expect(replaced.previous.device.status).toBe('inactive');
+    expect(replaced.created.history[0].note).toContain('DEV-000001');
   });
 });

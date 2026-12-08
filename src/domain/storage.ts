@@ -1,4 +1,8 @@
-import { WIFI_BAND_LABELS } from './constants';
+import {
+  IP_MODE_LABELS,
+  MAC_TYPE_LABELS,
+  WIFI_BAND_LABELS,
+} from './constants';
 import type {
   ArchiveSettingsRecord,
   ArchiveSnapshot,
@@ -6,6 +10,7 @@ import type {
   DetectionMethod,
   DeviceFormInput,
   DeviceRecord,
+  DeviceStatus,
   DeviceWithDetails,
   HistoryEventType,
   HistoryRecord,
@@ -266,33 +271,19 @@ export async function loadArchive(): Promise<ArchiveSnapshot> {
   };
 }
 
-export async function createDeviceManual(
-  input: DeviceFormInput,
-): Promise<DeviceWithDetails> {
-  assertValidFormInput(input);
-  const db = await openDatabase();
-  const now = new Date().toISOString();
-
-  const tx = db.transaction(
-    [STORE_DEVICES, STORE_CONNECTIONS, STORE_HISTORY, STORE_SETTINGS],
-    'readwrite',
-  );
-
-  const settingsStore = tx.objectStore(STORE_SETTINGS);
-  const currentSettings =
-    ((await reqPromise(settingsStore.get('meta'))) as
-      | ArchiveSettingsRecord
-      | undefined) ?? createDefaultSettings();
-
-  const nextNumber = currentSettings.lastDeviceNumber + 1;
-  const nextSettings: ArchiveSettingsRecord = {
-    ...currentSettings,
-    lastDeviceNumber: nextNumber,
-  };
-
+function buildNewDeviceRecords(params: {
+  input: DeviceFormInput;
+  code: string;
+  now: string;
+  overrideNote?: string;
+}): {
+  device: DeviceRecord;
+  connection: ConnectionRecord;
+  historyEntry: HistoryRecord;
+} {
+  const { input, code, now, overrideNote } = params;
   const deviceId = generateUuid();
   const connectionId = generateUuid();
-  const code = formatDeviceCode(nextNumber);
   const method: DetectionMethod = input.detectionMethod ?? 'manual';
 
   const device: DeviceRecord = {
@@ -345,11 +336,46 @@ export async function createDeviceManual(
     newValue: summaryParts.join(' • '),
     detectionMethod: method,
     note:
+      overrideNote?.trim() ||
       input.changeNote?.trim() ||
       (method === 'photo'
         ? 'Censimento iniziale con verifica da fotografia'
         : 'Inserimento manuale iniziale'),
   };
+
+  return { device, connection, historyEntry };
+}
+
+export async function createDeviceManual(
+  input: DeviceFormInput,
+): Promise<DeviceWithDetails> {
+  assertValidFormInput(input);
+  const db = await openDatabase();
+  const now = new Date().toISOString();
+
+  const tx = db.transaction(
+    [STORE_DEVICES, STORE_CONNECTIONS, STORE_HISTORY, STORE_SETTINGS],
+    'readwrite',
+  );
+
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+  const currentSettings =
+    ((await reqPromise(settingsStore.get('meta'))) as
+      | ArchiveSettingsRecord
+      | undefined) ?? createDefaultSettings();
+
+  const nextNumber = currentSettings.lastDeviceNumber + 1;
+  const nextSettings: ArchiveSettingsRecord = {
+    ...currentSettings,
+    lastDeviceNumber: nextNumber,
+  };
+
+  const code = formatDeviceCode(nextNumber);
+  const { device, connection, historyEntry } = buildNewDeviceRecords({
+    input,
+    code,
+    now,
+  });
 
   settingsStore.put(nextSettings);
   tx.objectStore(STORE_DEVICES).put(device);
@@ -489,6 +515,40 @@ export async function updateDeviceManual(
     );
   }
 
+  const prevMacType = existingConn?.macType ?? 'unknown';
+  if (prevMacType !== updatedConn.macType) {
+    newHistoryEntries.push(
+      buildHistoryRecord({
+        deviceId,
+        connectionId,
+        timestamp: now,
+        eventType: 'mac_type_change',
+        fieldChanged: 'macType',
+        previousValue: MAC_TYPE_LABELS[prevMacType],
+        newValue: MAC_TYPE_LABELS[updatedConn.macType],
+        detectionMethod: method,
+        note: noteText,
+      }),
+    );
+  }
+
+  const prevIpMode = existingConn?.ipMode ?? 'unknown';
+  if (prevIpMode !== updatedConn.ipMode) {
+    newHistoryEntries.push(
+      buildHistoryRecord({
+        deviceId,
+        connectionId,
+        timestamp: now,
+        eventType: 'ip_mode_change',
+        fieldChanged: 'ipMode',
+        previousValue: IP_MODE_LABELS[prevIpMode],
+        newValue: IP_MODE_LABELS[updatedConn.ipMode],
+        detectionMethod: method,
+        note: noteText,
+      }),
+    );
+  }
+
   const prevSsid = existingConn?.ssid ?? '';
   if (prevSsid !== updatedConn.ssid) {
     newHistoryEntries.push(
@@ -556,24 +616,54 @@ export async function updateDeviceManual(
     );
   }
 
+  const hasDescriptorChanges =
+    existingDevice.name !== updatedDevice.name ||
+    existingDevice.category !== updatedDevice.category ||
+    existingDevice.brand !== updatedDevice.brand ||
+    existingDevice.model !== updatedDevice.model ||
+    existingDevice.location !== updatedDevice.location ||
+    existingDevice.notes !== updatedDevice.notes ||
+    (existingConn?.connectionStatus ?? '') !== updatedConn.connectionStatus ||
+    (existingConn?.signalStrength ?? '') !== updatedConn.signalStrength;
+
   if (newHistoryEntries.length === 0) {
-    newHistoryEntries.push(
-      buildHistoryRecord({
-        deviceId,
-        connectionId,
-        timestamp: now,
-        eventType: 'manual_update',
-        fieldChanged: 'anagrafica',
-        previousValue: existingDevice.name,
-        newValue: updatedDevice.name,
-        detectionMethod: method,
-        note:
-          noteText ||
-          (method === 'photo'
-            ? 'Verifica dati da fotografia'
-            : 'Aggiornamento dati scheda'),
-      }),
-    );
+    if (hasDescriptorChanges) {
+      newHistoryEntries.push(
+        buildHistoryRecord({
+          deviceId,
+          connectionId,
+          timestamp: now,
+          eventType: 'manual_update',
+          fieldChanged: 'anagrafica',
+          previousValue: existingDevice.name,
+          newValue: updatedDevice.name,
+          detectionMethod: method,
+          note:
+            noteText ||
+            (method === 'photo'
+              ? 'Verifica dati da fotografia'
+              : 'Aggiornamento dati scheda'),
+        }),
+      );
+    } else {
+      newHistoryEntries.push(
+        buildHistoryRecord({
+          deviceId,
+          connectionId,
+          timestamp: now,
+          eventType: 'periodic_check',
+          fieldChanged: 'verifica',
+          previousValue: '',
+          newValue: 'Dati confermati senza variazioni',
+          detectionMethod: method,
+          note:
+            noteText ||
+            (method === 'photo'
+              ? 'Verifica periodica da fotografia'
+              : 'Verifica periodica manuale'),
+        }),
+      );
+    }
   }
 
   devicesStore.put(updatedDevice);
@@ -595,9 +685,10 @@ export async function updateDeviceManual(
   };
 }
 
-export async function markDeviceInactive(
+export async function setDeviceStatus(
   deviceId: string,
-  note = 'Dispositivo segnato come non più utilizzato',
+  nextStatus: DeviceStatus,
+  note?: string,
 ): Promise<DeviceWithDetails> {
   const db = await openDatabase();
   const now = new Date().toISOString();
@@ -619,12 +710,18 @@ export async function markDeviceInactive(
 
   const updated: DeviceRecord = {
     ...existing,
-    status: 'inactive',
+    status: nextStatus,
     updatedAt: now,
   };
   devicesStore.put(updated);
 
-  if (existing.status !== 'inactive') {
+  if (existing.status !== nextStatus) {
+    const defaultNote =
+      nextStatus === 'inactive'
+        ? 'Dispositivo segnato come non più utilizzato'
+        : nextStatus === 'active'
+          ? 'Dispositivo riattivato'
+          : 'Stato impostato su Da verificare';
     const entry = buildHistoryRecord({
       deviceId,
       connectionId: null,
@@ -632,8 +729,8 @@ export async function markDeviceInactive(
       eventType: 'status_change',
       fieldChanged: 'status',
       previousValue: existing.status,
-      newValue: 'inactive',
-      note,
+      newValue: nextStatus,
+      note: note?.trim() || defaultNote,
     });
     historyStore.put(entry);
   }
@@ -652,6 +749,135 @@ export async function markDeviceInactive(
     device: updated,
     connection: rawConn ? normalizeConnectionRecord(rawConn) : null,
     history: history.sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+  };
+}
+
+export async function markDeviceInactive(
+  deviceId: string,
+  note = 'Dispositivo segnato come non più utilizzato',
+): Promise<DeviceWithDetails> {
+  return setDeviceStatus(deviceId, 'inactive', note);
+}
+
+export async function reactivateDevice(
+  deviceId: string,
+  note = 'Dispositivo riattivato',
+): Promise<DeviceWithDetails> {
+  return setDeviceStatus(deviceId, 'active', note);
+}
+
+/**
+ * Regola 8: registra un dispositivo sostitutivo creando una nuova scheda
+ * con nuovo codice DEV-xxxxxx e, su conferma, segnando la precedente come "Non più utilizzato".
+ */
+export async function replaceDevice(
+  oldDeviceId: string,
+  newInput: DeviceFormInput,
+  options?: {
+    markOldInactive?: boolean;
+    replacementNote?: string;
+  },
+): Promise<{ created: DeviceWithDetails; previous: DeviceWithDetails }> {
+  assertValidFormInput(newInput);
+  const db = await openDatabase();
+  const now = new Date().toISOString();
+
+  const tx = db.transaction(
+    [STORE_DEVICES, STORE_CONNECTIONS, STORE_HISTORY, STORE_SETTINGS],
+    'readwrite',
+  );
+
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+  const devicesStore = tx.objectStore(STORE_DEVICES);
+  const connectionsStore = tx.objectStore(STORE_CONNECTIONS);
+  const historyStore = tx.objectStore(STORE_HISTORY);
+
+  const oldDevice = (await reqPromise(devicesStore.get(oldDeviceId))) as
+    | DeviceRecord
+    | undefined;
+  if (!oldDevice) {
+    throw new Error('Scheda precedente da sostituire non trovata in archivio.');
+  }
+
+  const currentSettings =
+    ((await reqPromise(settingsStore.get('meta'))) as
+      | ArchiveSettingsRecord
+      | undefined) ?? createDefaultSettings();
+
+  const nextNumber = currentSettings.lastDeviceNumber + 1;
+  const nextSettings: ArchiveSettingsRecord = {
+    ...currentSettings,
+    lastDeviceNumber: nextNumber,
+  };
+  const newCode = formatDeviceCode(nextNumber);
+
+  const extraNote = options?.replacementNote?.trim()
+    ? ` (${options.replacementNote.trim()})`
+    : '';
+
+  const { device, connection, historyEntry } = buildNewDeviceRecords({
+    input: newInput,
+    code: newCode,
+    now,
+    overrideNote: `Sostituisce ${oldDevice.code}${extraNote}`,
+  });
+
+  settingsStore.put(nextSettings);
+  devicesStore.put(device);
+  connectionsStore.put(connection);
+  historyStore.put(historyEntry);
+
+  const shouldDeactivateOld = options?.markOldInactive ?? true;
+  let updatedOldDevice = oldDevice;
+
+  if (shouldDeactivateOld) {
+    updatedOldDevice = {
+      ...oldDevice,
+      status: 'inactive',
+      updatedAt: now,
+    };
+    devicesStore.put(updatedOldDevice);
+
+    if (oldDevice.status !== 'inactive') {
+      historyStore.put(
+        buildHistoryRecord({
+          deviceId: oldDeviceId,
+          connectionId: null,
+          timestamp: now,
+          eventType: 'status_change',
+          fieldChanged: 'status',
+          previousValue: oldDevice.status,
+          newValue: 'inactive',
+          detectionMethod: newInput.detectionMethod ?? 'manual',
+          note: `Sostituito da ${newCode}${extraNote}`,
+        }),
+      );
+    }
+  }
+
+  const oldConnections = (await reqPromise(
+    connectionsStore.index('by_deviceId').getAll(oldDeviceId),
+  )) as ConnectionRecord[];
+  const oldHistory = (await reqPromise(
+    historyStore.index('by_deviceId').getAll(oldDeviceId),
+  )) as HistoryRecord[];
+
+  await txPromise(tx);
+
+  const rawOldConn =
+    oldConnections.find((c) => c.isActive) ?? oldConnections[0] ?? null;
+
+  return {
+    created: {
+      device,
+      connection,
+      history: [historyEntry],
+    },
+    previous: {
+      device: updatedOldDevice,
+      connection: rawOldConn ? normalizeConnectionRecord(rawOldConn) : null,
+      history: oldHistory.sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+    },
   };
 }
 

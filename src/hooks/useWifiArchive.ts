@@ -4,6 +4,8 @@ import {
   deleteDevice,
   loadArchive,
   markDeviceInactive,
+  reactivateDevice,
+  replaceDevice,
   requestPersistentStorage,
   updateDeviceManual,
 } from '../domain/storage';
@@ -64,10 +66,32 @@ export function useWifiArchive() {
   );
 
   const setInactive = useCallback(
-    async (deviceId: string): Promise<DeviceWithDetails> => {
-      const updated = await markDeviceInactive(deviceId);
+    async (deviceId: string, note?: string): Promise<DeviceWithDetails> => {
+      const updated = await markDeviceInactive(deviceId, note);
       await refresh();
       return updated;
+    },
+    [refresh],
+  );
+
+  const reactivate = useCallback(
+    async (deviceId: string, note?: string): Promise<DeviceWithDetails> => {
+      const updated = await reactivateDevice(deviceId, note);
+      await refresh();
+      return updated;
+    },
+    [refresh],
+  );
+
+  const replaceExistingDevice = useCallback(
+    async (
+      oldDeviceId: string,
+      newInput: DeviceFormInput,
+      options?: { markOldInactive?: boolean; replacementNote?: string },
+    ) => {
+      const result = await replaceDevice(oldDeviceId, newInput, options);
+      await refresh();
+      return result;
     },
     [refresh],
   );
@@ -92,6 +116,8 @@ export function useWifiArchive() {
     addDevice,
     updateDevice,
     setInactive,
+    reactivate,
+    replaceExistingDevice,
     removeDevice,
   };
 }

@@ -1,9 +1,20 @@
 interface HeaderProps {
   deviceCount: number;
+  isOnline?: boolean;
+  canInstall?: boolean;
+  isInstalled?: boolean;
+  onInstallClick?: () => void;
   onOpenArchiveInfo: () => void;
 }
 
-export function Header({ deviceCount, onOpenArchiveInfo }: HeaderProps) {
+export function Header({
+  deviceCount,
+  isOnline = true,
+  canInstall = false,
+  isInstalled = false,
+  onInstallClick,
+  onOpenArchiveInfo,
+}: HeaderProps) {
   return (
     <header className="app-header">
       <div className="app-title-group">
@@ -17,13 +28,29 @@ export function Header({ deviceCount, onOpenArchiveInfo }: HeaderProps) {
         </p>
       </div>
 
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm"
-        onClick={onOpenArchiveInfo}
-      >
-        Archivio
-      </button>
+      <div className="header-actions">
+        {!isOnline ? (
+          <span className="status-pill status-pill--to_verify offline-pill">
+            Offline
+          </span>
+        ) : null}
+        {canInstall && !isInstalled && onInstallClick ? (
+          <button
+            type="button"
+            className="btn btn-tonal btn-sm"
+            onClick={onInstallClick}
+          >
+            Installa app
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={onOpenArchiveInfo}
+        >
+          Archivio
+        </button>
+      </div>
     </header>
   );
 }

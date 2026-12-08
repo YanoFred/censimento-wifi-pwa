@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CATEGORY_LABELS,
   HISTORY_EVENT_LABELS,
@@ -7,17 +7,26 @@ import {
   STATUS_LABELS,
   WIFI_BAND_LABELS,
 } from '../domain/constants';
-import type { DeviceWithDetails } from '../domain/types';
+import type { DeviceStatus, DeviceWithDetails } from '../domain/types';
 import { CategoryIcon } from './CategoryIcon';
 import { ModalDialog } from './ModalDialog';
 
 interface DeviceDetailDialogProps {
   item: DeviceWithDetails | null;
+  isAnomaly?: boolean;
   onClose: () => void;
   onEdit: (item: DeviceWithDetails) => void;
   onUpdateWithPhoto: (item: DeviceWithDetails) => void;
-  onMarkInactive: (deviceId: string) => Promise<void>;
+  onMarkInactive: (deviceId: string, note?: string) => Promise<void>;
+  onReactivate?: (deviceId: string, note?: string) => Promise<void>;
   onDelete: (deviceId: string) => Promise<void>;
+}
+
+function formatHistoryValue(fieldChanged: string, value: string): string {
+  if (fieldChanged === 'status' && value in STATUS_LABELS) {
+    return STATUS_LABELS[value as DeviceStatus];
+  }
+  return value;
 }
 
 function formatDateTimeIt(iso: string): string {
@@ -34,23 +43,45 @@ function formatDateTimeIt(iso: string): string {
 
 export function DeviceDetailDialog({
   item,
+  isAnomaly = false,
   onClose,
   onEdit,
   onUpdateWithPhoto,
   onMarkInactive,
+  onReactivate,
   onDelete,
 }: DeviceDetailDialogProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [dismissOpen, setDismissOpen] = useState(false);
+  const [dismissNote, setDismissNote] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setDismissOpen(false);
+    setDismissNote('');
+    setConfirmDeleteOpen(false);
+  }, [item?.device.id]);
 
   if (!item) return null;
 
   const { device, connection, history } = item;
 
-  const handleInactive = async () => {
+  const handleConfirmInactive = async () => {
     setBusy(true);
     try {
-      await onMarkInactive(device.id);
+      await onMarkInactive(device.id, dismissNote.trim() || undefined);
+      setDismissOpen(false);
+      setDismissNote('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReactivate = async () => {
+    if (!onReactivate) return;
+    setBusy(true);
+    try {
+      await onReactivate(device.id);
     } finally {
       setBusy(false);
     }
@@ -79,9 +110,16 @@ export function DeviceDetailDialog({
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <CategoryIcon category={device.category} />
             <div>
-              <span className={`status-pill status-pill--${device.status}`}>
-                {STATUS_LABELS[device.status]}
-              </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                <span className={`status-pill status-pill--${device.status}`}>
+                  {STATUS_LABELS[device.status]}
+                </span>
+                {isAnomaly ? (
+                  <span className="status-pill status-pill--to_verify">
+                    Anomalia o verifica richiesta
+                  </span>
+                ) : null}
+              </div>
               <div className="field-hint" style={{ marginTop: '4px' }}>
                 {CATEGORY_LABELS[device.category]}
               </div>
@@ -217,11 +255,27 @@ export function DeviceDetailDialog({
                     <div>
                       {entry.previousValue ? (
                         <>
-                          <span className="mono">{entry.previousValue}</span> →{' '}
-                          <span className="mono">{entry.newValue}</span>
+                          <span className="mono">
+                            {formatHistoryValue(
+                              entry.fieldChanged,
+                              entry.previousValue,
+                            )}
+                          </span>{' '}
+                          →{' '}
+                          <span className="mono">
+                            {formatHistoryValue(
+                              entry.fieldChanged,
+                              entry.newValue,
+                            )}
+                          </span>
                         </>
                       ) : (
-                        <span className="mono">{entry.newValue}</span>
+                        <span className="mono">
+                          {formatHistoryValue(
+                            entry.fieldChanged,
+                            entry.newValue,
+                          )}
+                        </span>
                       )}
                     </div>
                     {entry.note ? (
@@ -232,17 +286,74 @@ export function DeviceDetailDialog({
               </ul>
             )}
           </section>
+          {dismissOpen && device.status !== 'inactive' ? (
+            <section
+              className="dismiss-inline-panel"
+              aria-label="Conferma dismissione dispositivo"
+            >
+              <strong>Segna dispositivo come &quot;Non più utilizzato&quot;</strong>
+              <span className="field-hint">
+                La scheda resta in archivio (Regola 9) e non genererà falsi
+                conflitti IPv4 con i nuovi dispositivi.
+              </span>
+              <div className="field">
+                <label htmlFor="dismiss-note-input">
+                  Motivo dismissione (opzionale)
+                </label>
+                <input
+                  id="dismiss-note-input"
+                  type="text"
+                  className="input-control"
+                  placeholder="Es. Sostituito, Guasto, Scollegato"
+                  value={dismissNote}
+                  disabled={busy}
+                  onChange={(e) => setDismissNote(e.target.value)}
+                />
+              </div>
+              <div className="match-action-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setDismissOpen(false);
+                    setDismissNote('');
+                  }}
+                >
+                  Annulla
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={busy}
+                  onClick={handleConfirmInactive}
+                >
+                  {busy ? 'Salvataggio…' : 'Conferma dismissione'}
+                </button>
+              </div>
+            </section>
+          ) : null}
         </div>
 
         <div className="dialog-footer">
-          {device.status !== 'inactive' ? (
+          {device.status !== 'inactive' && !dismissOpen ? (
             <button
               type="button"
               className="btn btn-secondary"
               disabled={busy}
-              onClick={handleInactive}
+              onClick={() => setDismissOpen(true)}
             >
               Segna non più utilizzato
+            </button>
+          ) : null}
+          {device.status === 'inactive' && onReactivate ? (
+            <button
+              type="button"
+              className="btn btn-tonal"
+              disabled={busy}
+              onClick={handleReactivate}
+            >
+              Riattiva dispositivo
             </button>
           ) : null}
           <button

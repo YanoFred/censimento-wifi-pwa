@@ -7,6 +7,8 @@ import type {
   WifiBand,
 } from './types';
 
+export const APP_VERSION = '0.6.0';
+
 export const CATEGORY_LABELS: Record<DeviceCategory, string> = {
   pc: 'PC / Notebook',
   tv: 'Smart TV / Media',
@@ -54,6 +56,8 @@ export const HISTORY_EVENT_LABELS: Record<HistoryEventType, string> = {
   first_census: 'Primo censimento',
   ip_change: 'Cambio indirizzo IPv4',
   mac_change: 'Cambio indirizzo MAC',
+  mac_type_change: 'Cambio tipo MAC',
+  ip_mode_change: 'Cambio modalità IPv4',
   ssid_change: 'Cambio rete Wi-Fi (SSID)',
   band_change: 'Cambio banda di rete',
   channel_change: 'Cambio canale Wi-Fi',

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   findArchiveConflicts,
   formatDeviceCode,
+  getFormValidationWarnings,
+  inferBandFromChannel,
   isLikelyRandomMac,
+  isReservedOrBroadcastMac,
+  isSuspiciousLanIpv4,
   isValidIpv4,
   isValidMac,
   isValidWifiChannel,
@@ -65,6 +69,40 @@ describe('validators', () => {
     expect(errors.macAddress).toBeTruthy();
     expect(errors.ipAddress).toBeTruthy();
     expect(errors.wifiChannel).toBeTruthy();
+  });
+
+  it('blocca MAC nulli o broadcast riservati come non validi per un dispositivo', () => {
+    expect(isReservedOrBroadcastMac('00:00:00:00:00:00')).toBe(true);
+    expect(isReservedOrBroadcastMac('ff-ff-ff-ff-ff-ff')).toBe(true);
+    expect(isReservedOrBroadcastMac('00:11:22:33:44:55')).toBe(false);
+
+    const errors = validateDeviceForm({
+      name: 'Dispositivo Demo',
+      macAddress: 'FF:FF:FF:FF:FF:FF',
+      ipAddress: '192.168.100.10',
+    });
+    expect(errors.macAddress).toContain('riservato');
+  });
+
+  it('rileva IPv4 sospetti e incoerenze banda/canale Wi-Fi negli avvisi', () => {
+    expect(isSuspiciousLanIpv4('255.255.255.0')).toContain('subnet mask');
+    expect(isSuspiciousLanIpv4('127.0.0.1')).toContain('loopback');
+    expect(isSuspiciousLanIpv4('192.168.100.50')).toBeNull();
+
+    expect(inferBandFromChannel('6')).toBe('2.4ghz');
+    expect(inferBandFromChannel('36')).toBe('5ghz');
+
+    const warnings = getFormValidationWarnings({
+      macAddress: '',
+      ipAddress: '255.255.255.0',
+      wifiBand: '2.4ghz',
+      wifiChannel: '36',
+    });
+    expect(warnings.map((w) => w.code)).toEqual([
+      'missing_mac',
+      'suspicious_ipv4',
+      'band_channel_mismatch',
+    ]);
   });
 
   it('rileva duplicati MAC e conflitti IP senza bloccare la modifica corrente', () => {

@@ -28,6 +28,8 @@ export type HistoryEventType =
   | 'first_census'
   | 'ip_change'
   | 'mac_change'
+  | 'mac_type_change'
+  | 'ip_mode_change'
   | 'ssid_change'
   | 'band_change'
   | 'channel_change'
@@ -132,6 +134,17 @@ export interface FormValidationErrors {
   macAddress?: string;
   ipAddress?: string;
   wifiChannel?: string;
+}
+
+export interface FormValidationWarning {
+  field: 'macAddress' | 'ipAddress' | 'wifiBand' | 'wifiChannel';
+  code:
+    | 'missing_mac'
+    | 'suspicious_ipv4'
+    | 'band_channel_mismatch'
+    | 'band_suggested_from_channel';
+  message: string;
+  suggestedBand?: WifiBand;
 }
 
 export interface ArchiveSnapshot {

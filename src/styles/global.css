@@ -797,3 +797,142 @@ dialog.app-dialog::backdrop {
   background: var(--md-warn-bg);
   color: var(--md-warn-text);
 }
+
+/* Fase 5: Controlli archivio, risoluzione guidata e dismissione */
+.match-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.match-candidates-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.match-candidate-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--md-bg);
+  border: 1px solid var(--md-outline);
+  color: var(--md-text);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.match-candidate-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.match-diff-list {
+  margin: 2px 0;
+  padding-left: 18px;
+  font-size: 0.88rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.match-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.match-confirm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--md-bg);
+  color: var(--md-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.match-confirm-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+
+.health-banner {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--md-warn-bg);
+  color: var(--md-warn-text);
+  border: 1.5px solid var(--md-outline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.health-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dismiss-inline-panel {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--md-surface-muted);
+  border: 1.5px solid var(--md-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Fase 6: PWA, stato offline e installazione */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.offline-pill {
+  white-space: nowrap;
+}
+
+.pwa-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: 1px solid var(--md-outline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.pwa-banner--offline {
+  background: var(--md-warn-bg);
+  color: var(--md-warn-text);
+}

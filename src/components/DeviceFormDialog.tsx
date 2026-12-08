@@ -1,5 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+  analyzeArchiveMatch,
+  buildMergedUpdateInput,
+} from '../domain/archiveMatcher';
 import {
   CATEGORY_LABELS,
   CATEGORY_OPTIONS,
@@ -32,12 +36,13 @@ import type {
   WifiBand,
 } from '../domain/types';
 import {
-  findArchiveConflicts,
+  getFormValidationWarnings,
   isLikelyRandomMac,
   isValidMac,
   normalizeMac,
   validateDeviceForm,
 } from '../domain/validators';
+import { MatchResolutionPanel } from './MatchResolutionPanel';
 import { ModalDialog } from './ModalDialog';
 import { PhotoCapturePanel } from './PhotoCapturePanel';
 import { PhotoZoomDialog } from './PhotoZoomDialog';
@@ -49,6 +54,14 @@ interface DeviceFormDialogProps {
   initialPhoto?: TemporaryPhoto | null;
   onClose: () => void;
   onSubmit: (input: DeviceFormInput) => Promise<void>;
+  onUpdateExisting?: (
+    targetItem: DeviceWithDetails,
+    mergedInput: DeviceFormInput,
+  ) => Promise<void>;
+  onReplaceDevice?: (
+    oldItem: DeviceWithDetails,
+    newInput: DeviceFormInput,
+  ) => Promise<void>;
 }
 
 function buildInitialState(editingItem: DeviceWithDetails | null): DeviceFormInput {
@@ -103,6 +116,8 @@ export function DeviceFormDialog({
   initialPhoto = null,
   onClose,
   onSubmit,
+  onUpdateExisting,
+  onReplaceDevice,
 }: DeviceFormDialogProps) {
   const [form, setForm] = useState<DeviceFormInput>(() =>
     buildInitialState(editingItem),
@@ -120,6 +135,7 @@ export function DeviceFormDialog({
   const [zoomOpen, setZoomOpen] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [conflictConfirmed, setConflictConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -146,6 +162,7 @@ export function DeviceFormDialog({
       setForm(buildInitialState(editingItem));
       setTouched({});
       setSubmitAttempted(false);
+      setConflictConfirmed(false);
       setSubmitError(null);
       setSaving(false);
       setZoomOpen(false);
@@ -288,12 +305,25 @@ export function DeviceFormDialog({
     isValidMac(form.macAddress) &&
     isLikelyRandomMac(form.macAddress);
 
-  const conflicts = findArchiveConflicts(
-    existingItems,
-    form.macAddress,
-    form.ipAddress,
-    editingItem?.device.id,
+  const warnings = useMemo(
+    () =>
+      getFormValidationWarnings({
+        macAddress: form.macAddress,
+        ipAddress: form.ipAddress,
+        wifiBand: form.wifiBand,
+        wifiChannel: form.wifiChannel,
+      }),
+    [form.macAddress, form.ipAddress, form.wifiBand, form.wifiChannel],
   );
+
+  const analysis = useMemo(
+    () => analyzeArchiveMatch(existingItems, form, editingItem),
+    [existingItems, form, editingItem],
+  );
+
+  useEffect(() => {
+    setConflictConfirmed(false);
+  }, [analysis.kind, analysis.normalizedMac, analysis.cleanIp, open]);
 
   const handleMacBlur = () => {
     setTouched((prev) => ({ ...prev, macAddress: true }));
@@ -310,6 +340,77 @@ export function DeviceFormDialog({
     }
   };
 
+  const handleUpdateExistingTarget = async (
+    targetItem: DeviceWithDetails,
+    reactivateIfInactive: boolean,
+  ) => {
+    setSubmitError(null);
+    if (errors.macAddress || errors.ipAddress || errors.wifiChannel) {
+      setSubmitAttempted(true);
+      return;
+    }
+    if (!onUpdateExisting) return;
+
+    setSaving(true);
+    try {
+      const merged = buildMergedUpdateInput(
+        targetItem,
+        {
+          ...form,
+          detectionMethod: activePhoto ? 'photo' : 'manual',
+        },
+        { reactivateIfInactive },
+      );
+      await onUpdateExisting(targetItem, merged);
+      revokeTemporaryPhoto(activePhotoRef.current);
+      setActivePhoto(null);
+      resetOcrState();
+      onClose();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'Errore durante l’aggiornamento della scheda esistente.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReplaceOldDevice = async (oldItem: DeviceWithDetails) => {
+    setSubmitAttempted(true);
+    setSubmitError(null);
+    if (
+      errors.name ||
+      errors.macAddress ||
+      errors.ipAddress ||
+      errors.wifiChannel
+    ) {
+      return;
+    }
+    if (!onReplaceDevice) return;
+
+    setSaving(true);
+    try {
+      await onReplaceDevice(oldItem, {
+        ...form,
+        detectionMethod: activePhoto ? 'photo' : 'manual',
+      });
+      revokeTemporaryPhoto(activePhotoRef.current);
+      setActivePhoto(null);
+      resetOcrState();
+      onClose();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'Errore durante la sostituzione del dispositivo.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitAttempted(true);
@@ -321,6 +422,13 @@ export function DeviceFormDialog({
       errors.ipAddress ||
       errors.wifiChannel
     ) {
+      return;
+    }
+
+    if (analysis.requiresExplicitConfirmation && !conflictConfirmed) {
+      setSubmitError(
+        'Conferma la casella di controllo archivio qui sopra oppure usa una delle azioni guidate proposte.',
+      );
       return;
     }
 
@@ -383,14 +491,30 @@ export function DeviceFormDialog({
               onRunOcr={handleRunOcr}
             />
 
-            {conflicts.length > 0 ? (
-              <div className="alert-box alert-box--warn" role="status">
-                <strong>Attenzione – corrispondenze rilevate in archivio:</strong>
-                {conflicts.map((c, idx) => (
-                  <span key={`${c.type}-${c.deviceId}-${idx}`}>{c.message}</span>
-                ))}
-              </div>
-            ) : null}
+            <MatchResolutionPanel
+              analysis={analysis}
+              warnings={warnings}
+              currentStatus={form.status}
+              editingItem={editingItem}
+              conflictConfirmed={conflictConfirmed}
+              busy={saving || ocrBusy}
+              onToggleConflictConfirmed={(next) => {
+                setConflictConfirmed(next);
+                if (next) setSubmitError(null);
+              }}
+              onApplySuggestedBand={(band) =>
+                setForm((prev) => ({ ...prev, wifiBand: band }))
+              }
+              onSetStatusToVerify={() =>
+                setForm((prev) => ({ ...prev, status: 'to_verify' }))
+              }
+              onUpdateExisting={(targetItem, reactivateIfInactive) => {
+                void handleUpdateExistingTarget(targetItem, reactivateIfInactive);
+              }}
+              onReplaceDevice={(oldItem) => {
+                void handleReplaceOldDevice(oldItem);
+              }}
+            />
 
             {/* Gruppo A: Identificazione e descrizione */}
             <section className="form-section" aria-label="Identificazione e descrizione">

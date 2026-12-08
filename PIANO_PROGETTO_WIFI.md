@@ -1,9 +1,9 @@
 Progetto: Web app per il censimento delle connessioni Wi-Fi domestiche
 
-**Documento di pianificazione – versione 1.6**  
+**Documento di pianificazione – versione 1.8**  
 **Data:** 8 dicembre 2026  
-**Ultimo aggiornamento:** 08/12/2026 12:12  
-**Stato:** Fasi 1, 2, 3 e 4 completate e approvate; prossimo obiettivo: **Fase 5 – Controlli e aggiornamento dell'archivio**.
+**Ultimo aggiornamento:** 08/12/2026 14:13  
+**Stato:** Fasi 1, 2, 3, 4 e 5 completate e approvate; **Fase 6 – Utilizzo su smartphone e PC** sviluppata e verificata (PWA offline, adattamento Pixel 7 ↔ Windows 11, workflow GitHub Pages, 44 test Vitest verdi), pronta per creazione repository GitHub e pubblicazione su GitHub Pages (Opzione A: trasferimento JSON/CSV in Fase 7).
 
 ---
 
@@ -286,23 +286,26 @@ Attività completate nella Fase 4 (100% locale nel browser, zero servizi esterni
 
 ### Fase 5 – Controlli e aggiornamento dell'archivio
 
-Da pianificare:
-- validazione dei dati;
-- confronto MAC/IP;
-- gestione dei duplicati e dei conflitti;
-- aggiornamento delle schede esistenti;
-- storico delle variazioni;
-- gestione dei MAC privati o casuali;
-- gestione dei dispositivi dismessi.
+**Stato:** **Completata e approvata (`08/12/2026 14:01`).**
+
+Attività completate nella Fase 5:
+- **Validazione avanzata (`src/domain/validators.ts`):** blocco dei MAC riservati/broadcast (`00:00:00:00:00:00`, `FF:FF:FF:FF:FF:FF`), avvisi non bloccanti per IPv4 anomali (subnet mask, loopback, link-local, `.0`/`.255`), verifica coerenza banda ↔ canale Wi-Fi con suggerimento rapido di impostazione banda e avviso guidato per censimento provvisorio senza MAC (Regola 5);
+- **Motore di confronto sulle 10 regole (`src/domain/archiveMatcher.ts`):** implementazione completa delle Regole 1–10 (aggiornamento scheda su MAC esistente con anteprima *Prima → Dopo* senza duplicati né sovrascrittura di campi anagrafici esistenti, rilevazione conflitto IPv4 su MAC diverso, MAC associato a più schede, corrispondenze suggerite per MAC privati/casuali con conferma esplicita, sostituzione guidata dispositivo, rilevazione ritorno di dispositivo dismesso senza falsi conflitti IPv4 dai dismessi, cambio banda/canale) e calcolo globale della salute archivio (`computeArchiveHealth`);
+- **Storico automatico e gestione dismessi (`src/domain/storage.ts`, `src/hooks/useWifiArchive.ts`):** tracciamento nello storico di `mac_type_change`, `ip_mode_change` e `periodic_check` (conferma senza variazioni), sostituzione guidata `replaceDevice` con nuovo codice `DEV-xxxxxx` e dismissione della scheda precedente, dismissione con nota opzionale e riattivazione (`reactivateDevice`);
+- **Interfaccia guidata (`MatchResolutionPanel.tsx`, `DeviceFormDialog.tsx`, `DeviceDetailDialog.tsx`, `App.tsx`, `global.css`):** pannello interattivo di risoluzione conflitti/duplicati e corrispondenze suggerite con spunta di conferma consapevole sui casi a rischio, riquadro inline per motivazione di dismissione e pulsante *Riattiva dispositivo*, valori di stato leggibili in italiano nello storico e banner *Controllo archivio* in Home con filtro rapido per le anomalie;
+- **Verifica automatica completa:** `typecheck`, `eslint`, 40 test Vitest su 6 file (incluso `tests/unit/archiveMatcher.test.ts`) e `build` di produzione superati.
 
 ### Fase 6 – Utilizzo su smartphone e PC
 
-Da pianificare:
-- configurazione PWA;
-- pubblicazione su GitHub Pages, previa verifica dei requisiti;
-- installazione e test su Pixel 7;
-- utilizzo da Windows 11;
-- trasferimento dell'archivio tra i due dispositivi tramite file.
+**Stato:** **Sviluppo PWA e predisposizione GitHub Pages completati e verificati (`08/12/2026 14:13`); in attesa di pubblicazione su GitHub Pages e prova su Pixel 7 / Windows 11.**
+
+Attività completate nella Fase 6 (Opzione A approvata):
+- **Configurazione PWA installabile (`public/manifest.webmanifest`, `public/icon.svg`, `public/icons/*.png`, `index.html`, `vite.config.ts`):** manifest italiano `standalone` con icone `192×192`, `512×512` e `maskable` per Android/Pixel 7, percorsi relativi `base: './'` compatibili sia in locale sia su GitHub Pages, versione app `v0.6.0`;
+- **Service Worker offline (`public/sw.js`):** cache locale della shell applicativa e degli asset compilati, supporto aggiornamenti controllati (`SKIP_WAITING`) e caching automatico delle risorse OCR dopo il primo scaricamento;
+- **Adattamento Pixel 7 ↔ Windows 11 e controlli UI (`src/domain/pwa.ts`, `src/hooks/usePwa.ts`, `Header.tsx`, `ArchiveInfoDialog.tsx`, `App.tsx`, `global.css`):** scelta automatica della vista iniziale (*Card* su Pixel 7, *Tabella* su schermi desktop ≥ 1280 px con salvataggio preferenza in `localStorage`), indicatore *Offline*, banner aggiornamento app, pulsante guidato *Installa app* su `beforeinstallprompt` e istruzioni di installazione per Android/Windows;
+- **Workflow GitHub Pages (`.github/workflows/deploy-pages.yml`):** build e verifica automatica (`typecheck`, `test`, `build`) con pubblicazione della sola cartella `dist/` (esclusi `local_references/`, backup e futuro `verifica-router/`);
+- **Verifica automatica completa:** `typecheck`, `eslint`, 44 test Vitest su 7 file (incluso `tests/unit/pwa.test.ts` e test UI offline/PWA in `AppFlow.test.tsx`) e `build` produzione (`dist/`) superati.
+- **Resta da eseguire (su conferma utente):** creazione del repository remoto su GitHub, attivazione GitHub Pages e prova pratica su Pixel 7 e Windows 11; il modulo di trasferimento file JSON/CSV con SHA-256 seguirà nella **Fase 7** (Opzione A).
 
 ### Fase 7 – Backup, sicurezza e collaudo
 
@@ -353,11 +356,11 @@ La qualità del riconoscimento del MAC address e l'affidabilità di esportazione
 
 ## 8. Ultime operazioni recenti
 
-- `M-06` (`08/12/2026 12:12`): Chiusura sessione: arresto server di sviluppo locale, aggiornamento `PIANO_PROGETTO_WIFI.md` (v1.6) e preparazione prompt di ripresa Fase 5.
-- `F4-06` (`08/12/2026 12:12`): Approvazione esplicita dell'utente della Fase 4 dopo verifica OCR soddisfacente su fotografia reale.
-- `F4-05` (`08/12/2026 11:59`): Potenziamento pre-elaborazione OCR (upscaling >= 1200 px, normalizzazione a percentili/gamma), doppio passaggio `ita+eng` e parser multi-riga; 25 test verdi.
-- `M-05` (`08/12/2026 11:32`): Aggiornato `PIANO_PROGETTO_WIFI.md` alla v1.5 con approvazione Fase 3 e completamento sviluppo Fase 4.
-- `F4-04` (`08/12/2026 11:32`): Superata verifica completa Fase 4 (`typecheck`, `eslint`, 24 test Vitest su 5 file, `build` produzione).
+- `M-09` (`08/12/2026 14:13`): Aggiornamento `PIANO_PROGETTO_WIFI.md` (v1.8) e `Registro_Operazioni.md` al termine dello sviluppo e verifica PWA Fase 6.
+- `F6-04` (`08/12/2026 14:13`): Verifica completa Fase 6 (`typecheck`, `eslint`, 44 test Vitest su 7 file verdi, `build` produzione con asset PWA in `dist/`).
+- `F6-03` (`08/12/2026 14:10`): Implementazione modulo `src/domain/pwa.ts`, hook `src/hooks/usePwa.ts`, adattamento vista iniziale Pixel 7 ↔ Windows 11 e controlli UI offline/installazione in `Header.tsx`, `ArchiveInfoDialog.tsx` e `App.tsx`.
+- `F6-02` (`08/12/2026 14:09`): Creazione Service Worker offline `public/sw.js` (app shell + risorse OCR) e workflow GitHub Pages `.github/workflows/deploy-pages.yml`.
+- `F6-01` (`08/12/2026 14:09`): Configurazione manifest `public/manifest.webmanifest`, generazione icone PWA (`192×192`, `512×512`, `maskable`, `icon.svg`), aggiornamento `index.html`, `vite.config.ts` (`base: './'`) e versione `0.6.0`.
 
 Per la cronologia completa vedere [Registro_Operazioni.md](Registro_Operazioni.md).
 
