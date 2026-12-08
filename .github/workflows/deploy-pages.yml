@@ -25,7 +25,7 @@ jobs:
       - name: Configura Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Installa dipendenze
@@ -39,6 +39,9 @@ jobs:
 
       - name: Compila build di produzione
         run: npm run build
+
+      - name: Configura GitHub Pages
+        uses: actions/configure-pages@v5
 
       - name: Carica artefatto GitHub Pages
         uses: actions/upload-pages-artifact@v3
