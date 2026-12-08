@@ -101,17 +101,20 @@ function extractMacCandidates(lines: string[]): MacMatch[] {
 
   const strictColonOrDash = /\b([0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5})\b/g;
   const tolerantSixGroups =
-    /\b([0-9A-Za-z]{2}(?:[:\-.;][0-9A-Za-z]{2}){5})\b/g;
+    /\b([0-9A-Za-z]{2}(?:[:\-.;,][0-9A-Za-z]{2}){5})\b/g;
   const ciscoDotRegex = /\b([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})\b/g;
   const collapsedSepRegex =
-    /\b([0-9A-Za-z]{2,6}(?:[:\-.;][0-9A-Za-z]{2,6}){2,4})\b/g;
+    /\b([0-9A-Za-z]{2,6}(?:[:\-.;,][0-9A-Za-z]{2,6}){2,4})\b/g;
 
   lines.forEach((line, lineIndex) => {
     const prevLine = lineIndex > 0 ? lines[lineIndex - 1] : '';
-    const lineHasLabel = /\b(mac|bssid|fisico|physical|casuale|random)\b/i.test(
+    const nextLine = lineIndex + 1 < lines.length ? lines[lineIndex + 1] : '';
+    const lineHasLabel = /\b(mac|bssid|fisico|physical|casuale|random\w*)\b/i.test(
       line,
     );
-    const contextText = lineHasLabel ? line : `${prevLine} ${line}`.trim();
+    const contextText = lineHasLabel
+      ? `${line} ${nextLine}`.trim()
+      : `${prevLine} ${line} ${nextLine}`.trim();
     const isBssid = /\bbssid\b/i.test(contextText);
 
     for (const m of line.matchAll(strictColonOrDash)) {
@@ -146,8 +149,8 @@ function extractMacCandidates(lines: string[]): MacMatch[] {
 
     for (const m of line.matchAll(tolerantSixGroups)) {
       const raw = m[1];
-      const hasOddSep = /[.;]/.test(raw);
-      const parts = raw.split(/[:\-.;]/);
+      const hasOddSep = /[.;,]/.test(raw);
+      const parts = raw.split(/[:\-.;,]/);
       if (parts.length !== 6) continue;
 
       let repairedAny = hasOddSep;
@@ -184,8 +187,8 @@ function extractMacCandidates(lines: string[]): MacMatch[] {
 
     // Gestisce il caso in cui l'OCR salta un separatore ":" (es. 1a:2b3c:4d:5e:6f)
     for (const m of line.matchAll(collapsedSepRegex)) {
-      if (isValidIpv4(m[1]) || !/[:\-;]/.test(m[1])) continue;
-      const compactRaw = m[1].replace(/[:\-.;]/g, '');
+      if (isValidIpv4(m[1]) || !/[:\-;,]/.test(m[1])) continue;
+      const compactRaw = m[1].replace(/[:\-.;,]/g, '');
       if (compactRaw.length !== 12) continue;
 
       const res = sanitizeHexToken(compactRaw);
@@ -223,7 +226,8 @@ const IP_CONTEXT_LABEL_REGEX =
 
 function extractBestIp(lines: string[]): IpCandidate | null {
   const candidates: IpCandidate[] = [];
-  const ipTokenRegex = /([0-9A-Za-z]{1,3}(?:[.,][0-9A-Za-z]{1,3}){3})/g;
+  const ipTokenRegex =
+    /([0-9A-Za-z]{1,3}(?:\s?[.,]\s?[0-9A-Za-z]{1,3}){3})/g;
 
   lines.forEach((line, lineIndex) => {
     const prevLine = lineIndex > 0 ? lines[lineIndex - 1] : '';
@@ -242,11 +246,11 @@ function extractBestIp(lines: string[]): IpCandidate | null {
 
     for (const match of line.matchAll(ipTokenRegex)) {
       const raw = match[1];
-      const hasComma = raw.includes(',');
-      const rawParts = raw.split(/[.,]/);
+      const hasCommaOrSpace = raw.includes(',') || /\s/.test(raw);
+      const rawParts = raw.split(/\s?[.,]\s?/);
       if (rawParts.length !== 4) continue;
 
-      let repaired = hasComma;
+      let repaired = hasCommaOrSpace;
       const cleanParts: string[] = [];
       let ok = true;
 
@@ -336,29 +340,32 @@ function extractSsid(lines: string[]): OcrFieldCandidate<string> {
     }
   }
 
-  // Fallback: intestazione in cima alla schermata (es. TV/decoder che mostrano il nome rete come titolo)
+  // Fallback: intestazione in cima alla schermata (es. TV/decoder/smartphone che mostrano il nome rete come titolo)
   const anchorIndex = lines.findIndex((l) =>
-    /\b(connessione\s+internet|connesso|connected|indirizzo\s*ip|indirizzo\s*mac)\b/i.test(
+    /\b(connessione\s+internet|connesso|connessa|connected|stato|indirizzo\s*ip|indirizzo\s*mac)\b/i.test(
       l,
     ),
   );
   const searchLimit =
-    anchorIndex > 0 ? Math.min(anchorIndex, 4) : Math.min(lines.length, 3);
+    anchorIndex > 0 ? Math.min(anchorIndex, 6) : Math.min(lines.length, 4);
 
   for (let i = 0; i < searchLimit; i += 1) {
     const candidate = lines[i]
       .trim()
-      .replace(/^["'«»]|["'«»]$/g, '')
+      .replace(/^[|•·\-_"'«»\s]+|[|•·\-_"'«»\s]+$/g, '')
+      .replace(/^(?:[a-zA-Z]\s+)(?=[A-Za-z0-9]{3,})/, '')
       .trim();
+    const wordCount = candidate.split(/\s+/).length;
     if (
-      candidate.length >= 2 &&
+      candidate.length >= 3 &&
       candidate.length <= 36 &&
+      wordCount <= 4 &&
       !SENSITIVE_LINE_REGEX.test(candidate) &&
       !GENERIC_NON_SSID.test(candidate) &&
       !GENERIC_HEADER_TITLES.test(candidate) &&
       !KNOWN_LABEL_START.test(candidate) &&
       !isValidIpv4(candidate) &&
-      !/^([0-9A-Fa-f]{2}[:\-.;]?){6}$/.test(candidate) &&
+      !/^([0-9A-Fa-f]{2}[:\-.;,]?){6}$/.test(candidate) &&
       /[A-Za-zÀ-ÿ]/.test(candidate)
     ) {
       return {
@@ -502,7 +509,9 @@ export function parseWifiOcrText(
       warnings.push(`MAC ${preferredMac.mac}: ${extraNotes.join(' ')}`);
     }
 
-    if (/\b(casuale|random|privato|private)\b/i.test(preferredMac.contextText)) {
+    if (
+      /\b(casuale|random\w*|privato|private)\b/i.test(preferredMac.contextText)
+    ) {
       macType = { value: 'random', status: 'high' };
     } else if (
       /\b(dispositivo|fisso|hardware|device\s*mac)\b/i.test(
@@ -596,9 +605,9 @@ export function parseWifiOcrText(
     value: '',
     status: 'missing',
   };
-  if (/\b(Connesso|Connected)\b/i.test(joinedSafe)) {
+  if (/\b(Connesso|Connessa|Connected)\b/i.test(joinedSafe)) {
     connectionStatus = { value: 'Connesso', status: 'high' };
-  } else if (/\b(Disconnesso|Disconnected)\b/i.test(joinedSafe)) {
+  } else if (/\b(Disconnesso|Disconnessa|Disconnected)\b/i.test(joinedSafe)) {
     connectionStatus = { value: 'Disconnesso', status: 'high' };
   }
 

@@ -54,6 +54,12 @@ function scoreExtraction(ext: OcrExtractionResult): number {
   if (ext.ssid.status === 'high') score += 15;
   else if (ext.ssid.status === 'doubtful') score += 10;
 
+  if (ext.wifiBand.status === 'high') score += 8;
+  else if (ext.wifiBand.status === 'doubtful') score += 5;
+
+  if (ext.connectionStatus.status !== 'missing') score += 4;
+  if (ext.signalStrength.status !== 'missing') score += 4;
+
   return score;
 }
 
@@ -76,7 +82,7 @@ export async function runLocalOcr(
   let inverted1 = false;
 
   try {
-    const prep1 = await preprocessPhotoForOcr(photo);
+    const prep1 = await preprocessPhotoForOcr(photo, { mode: 'adaptive' });
     input1 = prep1.canvas;
     inverted1 = prep1.invertedDarkMode;
   } catch {
@@ -123,37 +129,68 @@ export async function runLocalOcr(
     let bestExtraction = ext1;
     let bestInverted = inverted1;
 
-    const needsSecondPass =
-      ext1.confidence < 55 ||
-      (ext1.macAddress.status === 'missing' &&
-        ext1.ipAddress.status === 'missing');
+    const needsSparsePass =
+      ext1.confidence < 60 ||
+      ext1.macAddress.status === 'missing' ||
+      ext1.ipAddress.status === 'missing';
 
-    if (needsSecondPass) {
+    if (needsSparsePass) {
       onProgress?.({
         phase: 'recognizing',
-        percent: 90,
-        message: 'Affinamento lettura OCR in corso…',
+        percent: 88,
+        message: 'Affinamento lettura OCR su layout a colonne…',
       });
 
       try {
-        const prep2 = await preprocessPhotoForOcr(photo, {
-          forceInvert: !inverted1,
-        });
         await worker.setParameters({
           tessedit_pageseg_mode: PSM.SPARSE_TEXT,
         });
-        const res2 = await worker.recognize(prep2.canvas);
+        const res2 = await worker.recognize(input1);
         const ext2 = parseWifiOcrText(
           res2.data.text ?? '',
           res2.data.confidence ?? 0,
         );
 
-        if (scoreExtraction(ext2) > scoreExtraction(ext1)) {
+        if (scoreExtraction(ext2) > scoreExtraction(bestExtraction)) {
           bestExtraction = ext2;
-          bestInverted = prep2.invertedDarkMode;
+          bestInverted = inverted1;
         }
       } catch {
-        // Mantiene il risultato del primo passaggio
+        // Mantiene il risultato del passaggio precedente
+      }
+    }
+
+    const needsPolarityFallback =
+      bestExtraction.macAddress.status === 'missing' &&
+      bestExtraction.ipAddress.status === 'missing';
+
+    if (needsPolarityFallback) {
+      onProgress?.({
+        phase: 'recognizing',
+        percent: 94,
+        message: 'Secondo tentativo OCR con contrasto alternativo…',
+      });
+
+      try {
+        const prep3 = await preprocessPhotoForOcr(photo, {
+          forceInvert: !inverted1,
+          mode: 'adaptive',
+        });
+        await worker.setParameters({
+          tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+        });
+        const res3 = await worker.recognize(prep3.canvas);
+        const ext3 = parseWifiOcrText(
+          res3.data.text ?? '',
+          res3.data.confidence ?? 0,
+        );
+
+        if (scoreExtraction(ext3) > scoreExtraction(bestExtraction)) {
+          bestExtraction = ext3;
+          bestInverted = prep3.invertedDarkMode;
+        }
+      } catch {
+        // Mantiene il risultato migliore ottenuto finora
       }
     }
 

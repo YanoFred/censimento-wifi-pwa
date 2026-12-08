@@ -2,7 +2,7 @@ Progetto: Web app per il censimento delle connessioni Wi-Fi domestiche
 
 **Documento di pianificazione – versione 1.8**  
 **Data:** 8 dicembre 2026  
-**Ultimo aggiornamento:** 08/12/2026 14:25  
+**Ultimo aggiornamento:** 08/12/2026 15:12  
 **Stato:** Fasi 1, 2, 3, 4 e 5 completate e approvate; **Fase 6 – Utilizzo su smartphone e PC** sviluppata, verificata e caricata su GitHub (`YanoFred/censimento-wifi-pwa`), in attesa dell'attivazione di GitHub Pages da Settings e prova su Pixel 7 / Windows 11 (Opzione A: trasferimento JSON/CSV in Fase 7).
 
 ---
@@ -356,11 +356,11 @@ La qualità del riconoscimento del MAC address e l'affidabilità di esportazione
 
 ## 8. Ultime operazioni recenti
 
+- `F6-06` (`08/12/2026 15:12`): Potenziamento OCR locale su foto reali da fotocamera (binarizzazione adattiva locale, passaggio `SPARSE_TEXT` su layout a 2 colonne, supporto `(randomizzato)`/`Connessa` e filtro rumore intestazione QR); 45 test Vitest verdi.
 - `F6-05` (`08/12/2026 14:25`): Collegamento repository remoto `https://github.com/YanoFred/censimento-wifi-pwa.git`, verifica privacy su `git ls-files` e primo push di `main` su GitHub.
 - `M-09` (`08/12/2026 14:13`): Aggiornamento `PIANO_PROGETTO_WIFI.md` (v1.8) e `Registro_Operazioni.md` al termine dello sviluppo e verifica PWA Fase 6.
 - `F6-04` (`08/12/2026 14:13`): Verifica completa Fase 6 (`typecheck`, `eslint`, 44 test Vitest su 7 file verdi, `build` produzione con asset PWA in `dist/`).
 - `F6-03` (`08/12/2026 14:10`): Implementazione modulo `src/domain/pwa.ts`, hook `src/hooks/usePwa.ts`, adattamento vista iniziale Pixel 7 ↔ Windows 11 e controlli UI offline/installazione in `Header.tsx`, `ArchiveInfoDialog.tsx` e `App.tsx`.
-- `F6-02` (`08/12/2026 14:09`): Creazione Service Worker offline `public/sw.js` (app shell + risorse OCR) e workflow GitHub Pages `.github/workflows/deploy-pages.yml`.
 
 Per la cronologia completa vedere [Registro_Operazioni.md](Registro_Operazioni.md).
 

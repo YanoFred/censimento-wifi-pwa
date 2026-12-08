@@ -129,4 +129,31 @@ describe('ocrParser — estrazione campi Wi-Fi su schermate diverse', () => {
     expect(res.macAddress.status).toBe('doubtful');
     expect(res.connectionStatus.value).toBe('Connesso');
   });
+
+  it('gestisce schermate smartphone a 2 colonne con rumore QR, (randomizzato), Connessa e IPv6 sotto IPv4', () => {
+    const twoColumnPhoneText = `
+      AV
+      i CasaDemo2,4
+      Altri utenti possono scansionare per connettersi
+      Stato Connessa
+      Intensità segnale Eccellente
+      Frequenza 5 GHz
+      Indirizzo MAC 02:33:44:55:66:77
+      (randomizzato)
+      Indirizzo IP 192.168.100.16
+      fe80::1234:5678:9abc:def0
+    `;
+
+    const res = parseWifiOcrText(twoColumnPhoneText, 68);
+    expect(res.ssid.value).toBe('CasaDemo2,4');
+    expect(res.ssid.status).toBe('doubtful');
+    expect(res.connectionStatus.value).toBe('Connesso');
+    expect(res.signalStrength.value).toBe('Eccellente');
+    expect(res.wifiBand.value).toBe('5ghz');
+    expect(res.macAddress.value).toBe('02:33:44:55:66:77');
+    expect(res.macType.value).toBe('random');
+    expect(res.macType.status).toBe('high');
+    expect(res.ipAddress.value).toBe('192.168.100.16');
+    expect(res.ipAddress.status).toBe('high');
+  });
 });
