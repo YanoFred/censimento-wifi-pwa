@@ -1,0 +1,119 @@
+:root {
+  color-scheme: light dark;
+
+  /* Valori base light */
+  --bg-light: #f4f8f9;
+  --surface-light: #ffffff;
+  --surface-elevated-light: #eaf4f6;
+  --surface-muted-light: #eef2f3;
+  --text-light: #131c1e;
+  --text-muted-light: #4a5a5e;
+  --outline-light: #c8d6d9;
+  --primary-light: #006874;
+  --on-primary-light: #ffffff;
+  --primary-container-light: #97f0ff;
+  --on-primary-container-light: #001f24;
+  --ok-bg-light: #dcfce7;
+  --ok-text-light: #14532d;
+  --warn-bg-light: #fef3c7;
+  --warn-text-light: #78350f;
+  --danger-bg-light: #fee2e2;
+  --danger-text-light: #991b1b;
+  --muted-bg-light: #e5e7eb;
+  --muted-text-light: #374151;
+
+  /* Valori base dark */
+  --bg-dark: #0f1416;
+  --surface-dark: #182022;
+  --surface-elevated-dark: #1e2a2d;
+  --surface-muted-dark: #232d30;
+  --text-dark: #e6eff1;
+  --text-muted-dark: #a6b7bc;
+  --outline-dark: #38494d;
+  --primary-dark: #4fd8eb;
+  --on-primary-dark: #00363d;
+  --primary-container-dark: #004f58;
+  --on-primary-container-dark: #97f0ff;
+  --ok-bg-dark: #14532d;
+  --ok-text-dark: #bbf7d0;
+  --warn-bg-dark: #78350f;
+  --warn-text-dark: #fde68a;
+  --danger-bg-dark: #7f1d1d;
+  --danger-text-dark: #fecaca;
+  --muted-bg-dark: #374151;
+  --muted-text-dark: #d1d5db;
+
+  /* Fallback per browser senza light-dark() */
+  --md-bg: var(--bg-light);
+  --md-surface: var(--surface-light);
+  --md-surface-elevated: var(--surface-elevated-light);
+  --md-surface-muted: var(--surface-muted-light);
+  --md-text: var(--text-light);
+  --md-text-muted: var(--text-muted-light);
+  --md-outline: var(--outline-light);
+  --md-primary: var(--primary-light);
+  --md-on-primary: var(--on-primary-light);
+  --md-primary-container: var(--primary-container-light);
+  --md-on-primary-container: var(--on-primary-container-light);
+  --md-ok-bg: var(--ok-bg-light);
+  --md-ok-text: var(--ok-text-light);
+  --md-warn-bg: var(--warn-bg-light);
+  --md-warn-text: var(--warn-text-light);
+  --md-danger-bg: var(--danger-bg-light);
+  --md-danger-text: var(--danger-text-light);
+  --md-muted-bg: var(--muted-bg-light);
+  --md-muted-text: var(--muted-text-light);
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --touch-min: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-bg: var(--bg-dark);
+    --md-surface: var(--surface-dark);
+    --md-surface-elevated: var(--surface-elevated-dark);
+    --md-surface-muted: var(--surface-muted-dark);
+    --md-text: var(--text-dark);
+    --md-text-muted: var(--text-muted-dark);
+    --md-outline: var(--outline-dark);
+    --md-primary: var(--primary-dark);
+    --md-on-primary: var(--on-primary-dark);
+    --md-primary-container: var(--primary-container-dark);
+    --md-on-primary-container: var(--on-primary-container-dark);
+    --md-ok-bg: var(--ok-bg-dark);
+    --md-ok-text: var(--ok-text-dark);
+    --md-warn-bg: var(--warn-bg-dark);
+    --md-warn-text: var(--warn-text-dark);
+    --md-danger-bg: var(--danger-bg-dark);
+    --md-danger-text: var(--danger-text-dark);
+    --md-muted-bg: var(--muted-bg-dark);
+    --md-muted-text: var(--muted-text-dark);
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --md-bg: light-dark(var(--bg-light), var(--bg-dark));
+    --md-surface: light-dark(var(--surface-light), var(--surface-dark));
+    --md-surface-elevated: light-dark(var(--surface-elevated-light), var(--surface-elevated-dark));
+    --md-surface-muted: light-dark(var(--surface-muted-light), var(--surface-muted-dark));
+    --md-text: light-dark(var(--text-light), var(--text-dark));
+    --md-text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --md-outline: light-dark(var(--outline-light), var(--outline-dark));
+    --md-primary: light-dark(var(--primary-light), var(--primary-dark));
+    --md-on-primary: light-dark(var(--on-primary-light), var(--on-primary-dark));
+    --md-primary-container: light-dark(var(--primary-container-light), var(--primary-container-dark));
+    --md-on-primary-container: light-dark(var(--on-primary-container-light), var(--on-primary-container-dark));
+    --md-ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
+    --md-ok-text: light-dark(var(--ok-text-light), var(--ok-text-dark));
+    --md-warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+    --md-warn-text: light-dark(var(--warn-text-light), var(--warn-text-dark));
+    --md-danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
+    --md-danger-text: light-dark(var(--danger-text-light), var(--danger-text-dark));
+    --md-muted-bg: light-dark(var(--muted-bg-light), var(--muted-bg-dark));
+    --md-muted-text: light-dark(var(--muted-text-light), var(--muted-text-dark));
+  }
+}

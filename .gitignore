@@ -1,0 +1,23 @@
+# Dipendenze e build
+node_modules/
+dist/
+dist-ssr/
+
+# Dati locali, appunti rete privata e backup reali (MAI pubblicare)
+local_references/
+*.local.*
+wifi_backup_*.json
+wifi_elenco_*.csv
+verifica-router/local_data/
+
+# Immagini nella root (eventuali screenshot o foto personali)
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+
+# Test e sistemi operativi
+test-results/
+playwright-report/
+.DS_Store
+Thumbs.db
