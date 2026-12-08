@@ -6,10 +6,13 @@ import { DeviceFormDialog } from './components/DeviceFormDialog';
 import type { CategoryFilter, StatusFilter, ViewMode } from './components/FilterBar';
 import { FilterBar } from './components/FilterBar';
 import { Header } from './components/Header';
+import { ImportBackupDialog } from './components/ImportBackupDialog';
 import { NewCensusDialog } from './components/NewCensusDialog';
 import { OnboardingView } from './components/OnboardingView';
+import { PinLockScreen } from './components/PinLockScreen';
 import { DeviceTableView } from './components/DeviceTableView';
 import { computeArchiveHealth } from './domain/archiveMatcher';
+import type { ImportMode, WifiBackupFile } from './domain/backup';
 import { WIFI_BAND_LABELS } from './domain/constants';
 import {
   getPreferredInitialViewMode,
@@ -38,10 +41,16 @@ export function App() {
     reactivate,
     replaceExistingDevice,
     removeDevice,
+    exportJsonBackup,
+    exportCsvList,
+    applyBackupImport,
+    savePinHash,
   } = useWifiArchive();
 
   const pwa = usePwa();
 
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [importBackupOpen, setImportBackupOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
@@ -214,6 +223,48 @@ export function App() {
     }
   };
 
+  const handleExportJson = async () => {
+    const filename = await exportJsonBackup();
+    setFeedback(`Backup JSON esportato: ${filename}`);
+  };
+
+  const handleExportCsv = () => {
+    const filename = exportCsvList();
+    setFeedback(`Elenco CSV esportato: ${filename}`);
+  };
+
+  const handleConfirmImport = async (
+    backup: WifiBackupFile,
+    mode: ImportMode,
+  ) => {
+    const summary = await applyBackupImport(backup, mode);
+    setFeedback(
+      `Importazione completata: ${summary.devicesAdded} aggiunte, ${summary.devicesUpdated} aggiornate.`,
+    );
+    return summary;
+  };
+
+  const handleSavePinHash = async (pinHash: string | null) => {
+    await savePinHash(pinHash);
+    setPinUnlocked(true);
+    setFeedback(
+      pinHash
+        ? 'PIN locale attivato su questo dispositivo.'
+        : 'PIN locale disattivato.',
+    );
+  };
+
+  if (!loading && settings?.pinHash && !pinUnlocked) {
+    return (
+      <div className="app-shell">
+        <PinLockScreen
+          storedPinHash={settings.pinHash}
+          onUnlock={() => setPinUnlocked(true)}
+        />
+      </div>
+    );
+  }
+
   const handleDeleteDevice = async (deviceId: string) => {
     await removeDevice(deviceId);
     setSelectedDeviceId(null);
@@ -273,6 +324,7 @@ export function App() {
         <OnboardingView
           onStartWithPhoto={() => setCensusChoiceOpen(true)}
           onAddFirstDeviceManual={handleOpenManualCreate}
+          onImportBackup={() => setImportBackupOpen(true)}
         />
       ) : (
         <>
@@ -403,6 +455,24 @@ export function App() {
         onInstallClick={() => {
           void handleInstallPwa();
         }}
+        onExportJson={handleExportJson}
+        onExportCsv={handleExportCsv}
+        onOpenImport={() => {
+          setArchiveInfoOpen(false);
+          setImportBackupOpen(true);
+        }}
+        onSavePinHash={handleSavePinHash}
+        onLockNow={() => {
+          setArchiveInfoOpen(false);
+          setPinUnlocked(false);
+        }}
+      />
+
+      <ImportBackupDialog
+        open={importBackupOpen}
+        hasExistingDevices={items.length > 0}
+        onClose={() => setImportBackupOpen(false)}
+        onConfirmImport={handleConfirmImport}
       />
     </div>
   );

@@ -1,13 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  buildBackupFile,
+  buildCsvExport,
+  formatBackupFileName,
+  formatCsvFileName,
+  triggerTextDownload,
+  type ImportMode,
+  type ImportSummary,
+  type WifiBackupFile,
+} from '../domain/backup';
+import {
   createDeviceManual,
   deleteDevice,
+  exportRawArchive,
+  importArchiveMerge,
+  importArchiveReplace,
   loadArchive,
   markDeviceInactive,
   reactivateDevice,
+  recordLastBackupTimestamp,
   replaceDevice,
   requestPersistentStorage,
   updateDeviceManual,
+  updateLocalPinHash,
 } from '../domain/storage';
 import type {
   ArchiveSnapshot,
@@ -104,6 +119,51 @@ export function useWifiArchive() {
     [refresh],
   );
 
+  const exportJsonBackup = useCallback(async (): Promise<string> => {
+    const raw = await exportRawArchive();
+    const backup = await buildBackupFile(raw);
+    const filename = formatBackupFileName();
+    triggerTextDownload(
+      JSON.stringify(backup, null, 2),
+      filename,
+      'application/json;charset=utf-8',
+    );
+    await recordLastBackupTimestamp(backup.header.exportedAt);
+    await refresh();
+    return filename;
+  }, [refresh]);
+
+  const exportCsvList = useCallback((): string => {
+    const currentItems = snapshot?.items ?? [];
+    const csv = buildCsvExport(currentItems);
+    const filename = formatCsvFileName();
+    triggerTextDownload(csv, filename, 'text/csv;charset=utf-8');
+    return filename;
+  }, [snapshot?.items]);
+
+  const applyBackupImport = useCallback(
+    async (
+      backup: WifiBackupFile,
+      mode: ImportMode,
+    ): Promise<ImportSummary> => {
+      const summary =
+        mode === 'replace'
+          ? await importArchiveReplace(backup)
+          : await importArchiveMerge(backup);
+      await refresh();
+      return summary;
+    },
+    [refresh],
+  );
+
+  const savePinHash = useCallback(
+    async (pinHash: string | null): Promise<void> => {
+      await updateLocalPinHash(pinHash);
+      await refresh();
+    },
+    [refresh],
+  );
+
   return {
     snapshot,
     items: snapshot?.items ?? [],
@@ -119,5 +179,9 @@ export function useWifiArchive() {
     reactivate,
     replaceExistingDevice,
     removeDevice,
+    exportJsonBackup,
+    exportCsvList,
+    applyBackupImport,
+    savePinHash,
   };
 }

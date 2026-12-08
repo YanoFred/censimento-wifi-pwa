@@ -936,3 +936,78 @@ dialog.app-dialog::backdrop {
   background: var(--md-warn-bg);
   color: var(--md-warn-text);
 }
+
+/* Fase 7: PIN locale, controlli integrità e importazione backup */
+.pin-lock-wrapper {
+  min-height: 80dvh;
+  display: grid;
+  place-items: center;
+}
+
+.pin-lock-card {
+  width: min(100%, 420px);
+  padding: 24px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--md-surface);
+  border: 1.5px solid var(--md-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.integrity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.integrity-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--md-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.integrity-item--ok {
+  background: var(--md-ok-bg);
+  color: var(--md-ok-text);
+}
+
+.integrity-item--fail {
+  background: var(--md-danger-bg);
+  color: var(--md-danger-text);
+}
+
+.integrity-item-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.import-mode-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--md-outline);
+  background: var(--md-bg);
+  cursor: pointer;
+}
+
+.import-mode-card input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}

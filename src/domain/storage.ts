@@ -1,3 +1,9 @@
+import type {
+  ImportConflictItem,
+  ImportSummary,
+  RawArchiveData,
+  WifiBackupFile,
+} from './backup';
 import {
   IP_MODE_LABELS,
   MAC_TYPE_LABELS,
@@ -925,4 +931,342 @@ export async function clearArchive(): Promise<void> {
   tx.objectStore(STORE_HISTORY).clear();
   tx.objectStore(STORE_SETTINGS).clear();
   await txPromise(tx);
+}
+
+function parseDeviceSequenceNumber(code: string): number {
+  const match = code.match(/^DEV-(\d+)$/i);
+  if (!match) return 0;
+  return Number.parseInt(match[1], 10) || 0;
+}
+
+function computeHighestDeviceNumber(
+  devices: DeviceRecord[],
+  declaredMax: number,
+): number {
+  let max = Math.max(0, declaredMax);
+  for (const dev of devices) {
+    const num = parseDeviceSequenceNumber(dev.code);
+    if (num > max) max = num;
+  }
+  return max;
+}
+
+export async function exportRawArchive(): Promise<RawArchiveData> {
+  const db = await openDatabase();
+  const tx = db.transaction(
+    [STORE_DEVICES, STORE_CONNECTIONS, STORE_HISTORY, STORE_SETTINGS],
+    'readwrite',
+  );
+
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+  let settings = (await reqPromise(
+    settingsStore.get('meta'),
+  )) as ArchiveSettingsRecord | undefined;
+  if (!settings) {
+    settings = createDefaultSettings();
+    settingsStore.put(settings);
+  }
+
+  const dispositivi = (await reqPromise(
+    tx.objectStore(STORE_DEVICES).getAll(),
+  )) as DeviceRecord[];
+  const rawConns = (await reqPromise(
+    tx.objectStore(STORE_CONNECTIONS).getAll(),
+  )) as ConnectionRecord[];
+  const storico = (await reqPromise(
+    tx.objectStore(STORE_HISTORY).getAll(),
+  )) as HistoryRecord[];
+
+  await txPromise(tx);
+
+  return {
+    dispositivi,
+    connessioni: rawConns.map(normalizeConnectionRecord),
+    storico,
+    impostazioni_archivio: settings,
+  };
+}
+
+export async function recordLastBackupTimestamp(
+  isoTimestamp = new Date().toISOString(),
+): Promise<ArchiveSettingsRecord> {
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_SETTINGS], 'readwrite');
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+
+  const current =
+    ((await reqPromise(settingsStore.get('meta'))) as
+      | ArchiveSettingsRecord
+      | undefined) ?? createDefaultSettings();
+
+  const updated: ArchiveSettingsRecord = {
+    ...current,
+    lastBackupAt: isoTimestamp,
+  };
+  settingsStore.put(updated);
+  await txPromise(tx);
+  return updated;
+}
+
+export async function updateLocalPinHash(
+  pinHash: string | null,
+): Promise<ArchiveSettingsRecord> {
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_SETTINGS], 'readwrite');
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+
+  const current =
+    ((await reqPromise(settingsStore.get('meta'))) as
+      | ArchiveSettingsRecord
+      | undefined) ?? createDefaultSettings();
+
+  const updated: ArchiveSettingsRecord = {
+    ...current,
+    pinHash,
+  };
+  settingsStore.put(updated);
+  await txPromise(tx);
+  return updated;
+}
+
+/**
+ * Fase 1.5 - Ripristino integrale: conserva una copia temporanea in memoria
+ * prima di sostituire i 3 cassetti dati, mantenendo l'identità e il PIN locali.
+ */
+export async function importArchiveReplace(
+  backup: WifiBackupFile,
+): Promise<ImportSummary> {
+  // Copia temporanea di sicurezza in memoria prima di toccare IndexedDB
+  const safetySnapshot = await exportRawArchive();
+  if (!safetySnapshot.impostazioni_archivio) {
+    throw new Error('Impossibile leggere lo stato iniziale dell’archivio.');
+  }
+
+  const db = await openDatabase();
+  const tx = db.transaction(
+    [STORE_DEVICES, STORE_CONNECTIONS, STORE_HISTORY, STORE_SETTINGS],
+    'readwrite',
+  );
+
+  const devicesStore = tx.objectStore(STORE_DEVICES);
+  const connectionsStore = tx.objectStore(STORE_CONNECTIONS);
+  const historyStore = tx.objectStore(STORE_HISTORY);
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+
+  const currentSettings =
+    ((await reqPromise(settingsStore.get('meta'))) as
+      | ArchiveSettingsRecord
+      | undefined) ?? createDefaultSettings();
+
+  const nextDeviceNumber = computeHighestDeviceNumber(
+    backup.payload.dispositivi,
+    backup.payload.impostazioni_archivio.lastDeviceNumber,
+  );
+
+  devicesStore.clear();
+  connectionsStore.clear();
+  historyStore.clear();
+
+  for (const dev of backup.payload.dispositivi) {
+    devicesStore.put(dev);
+  }
+  for (const conn of backup.payload.connessioni) {
+    connectionsStore.put(normalizeConnectionRecord(conn));
+  }
+  for (const hist of backup.payload.storico) {
+    historyStore.put(hist);
+  }
+
+  const nextSettings: ArchiveSettingsRecord = {
+    ...currentSettings,
+    schemaVersion: 1,
+    lastDeviceNumber: nextDeviceNumber,
+  };
+  settingsStore.put(nextSettings);
+
+  await txPromise(tx);
+
+  return {
+    mode: 'replace',
+    executedAt: new Date().toISOString(),
+    sourceInstanceLabel: backup.header.sourceInstanceLabel,
+    exportedAt: backup.header.exportedAt,
+    integrityVerified: true,
+    devicesAdded: backup.payload.dispositivi.length,
+    devicesUpdated: 0,
+    devicesSkippedOlder: 0,
+    historyAdded: backup.payload.storico.length,
+    nextDeviceNumber,
+    totalDevicesAfter: backup.payload.dispositivi.length,
+    conflicts: [],
+  };
+}
+
+/**
+ * Fase 1.5 - Unisci e aggiorna senza duplicati:
+ * riconosce le schede tramite UUID permanente, aggiorna le più recenti,
+ * unisce lo storico senza duplicati e allinea il contatore DEV-xxxxxx al massimo.
+ */
+export async function importArchiveMerge(
+  backup: WifiBackupFile,
+): Promise<ImportSummary> {
+  const db = await openDatabase();
+  const tx = db.transaction(
+    [STORE_DEVICES, STORE_CONNECTIONS, STORE_HISTORY, STORE_SETTINGS],
+    'readwrite',
+  );
+
+  const devicesStore = tx.objectStore(STORE_DEVICES);
+  const connectionsStore = tx.objectStore(STORE_CONNECTIONS);
+  const historyStore = tx.objectStore(STORE_HISTORY);
+  const settingsStore = tx.objectStore(STORE_SETTINGS);
+
+  const localSettings =
+    ((await reqPromise(settingsStore.get('meta'))) as
+      | ArchiveSettingsRecord
+      | undefined) ?? createDefaultSettings();
+
+  const localDevices = (await reqPromise(
+    devicesStore.getAll(),
+  )) as DeviceRecord[];
+  const localConnections = (await reqPromise(
+    connectionsStore.getAll(),
+  )) as ConnectionRecord[];
+  const localHistory = (await reqPromise(
+    historyStore.getAll(),
+  )) as HistoryRecord[];
+
+  const localDevById = new Map<string, DeviceRecord>();
+  const usedCodeToDevId = new Map<string, string>();
+  for (const dev of localDevices) {
+    localDevById.set(dev.id, dev);
+    usedCodeToDevId.set(dev.code, dev.id);
+  }
+
+  const localConnsByDevId = new Map<string, ConnectionRecord[]>();
+  for (const conn of localConnections) {
+    const list = localConnsByDevId.get(conn.deviceId) ?? [];
+    list.push(conn);
+    localConnsByDevId.set(conn.deviceId, list);
+  }
+
+  const incomingConnsByDevId = new Map<string, ConnectionRecord[]>();
+  for (const conn of backup.payload.connessioni) {
+    const list = incomingConnsByDevId.get(conn.deviceId) ?? [];
+    list.push(normalizeConnectionRecord(conn));
+    incomingConnsByDevId.set(conn.deviceId, list);
+  }
+
+  const localHistoryIds = new Set(localHistory.map((h) => h.id));
+
+  let highestNumber = Math.max(
+    computeHighestDeviceNumber(localDevices, localSettings.lastDeviceNumber),
+    computeHighestDeviceNumber(
+      backup.payload.dispositivi,
+      backup.payload.impostazioni_archivio.lastDeviceNumber,
+    ),
+  );
+
+  let devicesAdded = 0;
+  let devicesUpdated = 0;
+  let devicesSkippedOlder = 0;
+  let historyAdded = 0;
+  const conflicts: ImportConflictItem[] = [];
+
+  for (const inDev of backup.payload.dispositivi) {
+    const existingDev = localDevById.get(inDev.id);
+    const inConns = incomingConnsByDevId.get(inDev.id) ?? [];
+
+    if (!existingDev) {
+      let targetCode = inDev.code;
+      const codeOwnerId = usedCodeToDevId.get(inDev.code);
+      if (codeOwnerId && codeOwnerId !== inDev.id) {
+        highestNumber += 1;
+        targetCode = formatDeviceCode(highestNumber);
+        conflicts.push({
+          deviceId: inDev.id,
+          deviceCode: targetCode,
+          deviceName: inDev.name,
+          reason: `Codice ${inDev.code} già assegnato localmente ad altra scheda: riassegnato a ${targetCode}.`,
+        });
+      }
+
+      usedCodeToDevId.set(targetCode, inDev.id);
+      devicesStore.put({ ...inDev, code: targetCode });
+      for (const conn of inConns) {
+        connectionsStore.put(conn);
+      }
+      devicesAdded += 1;
+      continue;
+    }
+
+    const inTime = new Date(inDev.updatedAt).getTime();
+    const localTime = new Date(existingDev.updatedAt).getTime();
+    const incomingNewer =
+      Number.isFinite(inTime) &&
+      (!Number.isFinite(localTime) || inTime > localTime);
+
+    if (incomingNewer) {
+      devicesStore.put({
+        ...inDev,
+        code: existingDev.code,
+      });
+
+      const oldConns = localConnsByDevId.get(existingDev.id) ?? [];
+      for (const oldConn of oldConns) {
+        connectionsStore.delete(oldConn.id);
+      }
+      for (const conn of inConns) {
+        connectionsStore.put(conn);
+      }
+      devicesUpdated += 1;
+    } else {
+      devicesSkippedOlder += 1;
+      if (
+        Number.isFinite(inTime) &&
+        Number.isFinite(localTime) &&
+        inTime < localTime
+      ) {
+        conflicts.push({
+          deviceId: existingDev.id,
+          deviceCode: existingDev.code,
+          deviceName: existingDev.name,
+          reason:
+            'Mantenuta la versione locale perché aggiornata più di recente rispetto al backup.',
+        });
+      }
+    }
+  }
+
+  for (const hist of backup.payload.storico) {
+    if (!localHistoryIds.has(hist.id)) {
+      historyStore.put(hist);
+      localHistoryIds.add(hist.id);
+      historyAdded += 1;
+    }
+  }
+
+  const nextSettings: ArchiveSettingsRecord = {
+    ...localSettings,
+    schemaVersion: 1,
+    lastDeviceNumber: highestNumber,
+  };
+  settingsStore.put(nextSettings);
+
+  await txPromise(tx);
+
+  return {
+    mode: 'merge',
+    executedAt: new Date().toISOString(),
+    sourceInstanceLabel: backup.header.sourceInstanceLabel,
+    exportedAt: backup.header.exportedAt,
+    integrityVerified: true,
+    devicesAdded,
+    devicesUpdated,
+    devicesSkippedOlder,
+    historyAdded,
+    nextDeviceNumber: highestNumber,
+    totalDevicesAfter: localDevices.length + devicesAdded,
+    conflicts,
+  };
 }

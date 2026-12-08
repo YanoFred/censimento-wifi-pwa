@@ -1,9 +1,9 @@
 Progetto: Web app per il censimento delle connessioni Wi-Fi domestiche
 
-**Documento di pianificazione – versione 1.8**  
+**Documento di pianificazione – versione 1.9**  
 **Data:** 8 dicembre 2026  
-**Ultimo aggiornamento:** 08/12/2026 15:12  
-**Stato:** Fasi 1, 2, 3, 4 e 5 completate e approvate; **Fase 6 – Utilizzo su smartphone e PC** sviluppata, verificata e caricata su GitHub (`YanoFred/censimento-wifi-pwa`), in attesa dell'attivazione di GitHub Pages da Settings e prova su Pixel 7 / Windows 11 (Opzione A: trasferimento JSON/CSV in Fase 7).
+**Ultimo aggiornamento:** 08/12/2026 16:15  
+**Stato:** Fasi 1, 2, 3, 4, 5 e 6 completate e approvate; **Fase 7 – Backup, sicurezza e collaudo** sviluppata e verificata (54 test Vitest su 9 file verdi), in attesa di prova manuale (backup JSON Pixel 7 → Windows 11, CSV, PIN) e approvazione utente; prossimo passo: **Fase 8 – Sottoprogetto Verifica Archivio ↔ Router (`verifica-router/`)**.
 
 ---
 
@@ -297,25 +297,24 @@ Attività completate nella Fase 5:
 
 ### Fase 6 – Utilizzo su smartphone e PC
 
-**Stato:** **Codice PWA caricato su GitHub (`08/12/2026 14:25`); in attesa di attivazione GitHub Pages (`GitHub Actions`) e prova su Pixel 7 / Windows 11.**
+**Stato:** **Completata e approvata (`08/12/2026 16:07`).**
 
 Attività completate nella Fase 6 (Opzione A approvata):
-- **Configurazione PWA installabile (`public/manifest.webmanifest`, `public/icon.svg`, `public/icons/*.png`, `index.html`, `vite.config.ts`):** manifest italiano `standalone` con icone `192×192`, `512×512` e `maskable` per Android/Pixel 7, percorsi relativi `base: './'` compatibili sia in locale sia su GitHub Pages, versione app `v0.6.0`;
+- **Configurazione PWA installabile (`public/manifest.webmanifest`, `public/icon.svg`, `public/icons/*.png`, `index.html`, `vite.config.ts`):** manifest italiano `standalone` con icone `192×192`, `512×512` e `maskable` per Android/Pixel 7, percorsi relativi `base: './'` compatibili sia in locale sia su GitHub Pages;
 - **Service Worker offline (`public/sw.js`):** cache locale della shell applicativa e degli asset compilati, supporto aggiornamenti controllati (`SKIP_WAITING`) e caching automatico delle risorse OCR dopo il primo scaricamento;
-- **Adattamento Pixel 7 ↔ Windows 11 e controlli UI (`src/domain/pwa.ts`, `src/hooks/usePwa.ts`, `Header.tsx`, `ArchiveInfoDialog.tsx`, `App.tsx`, `global.css`):** scelta automatica della vista iniziale (*Card* su Pixel 7, *Tabella* su schermi desktop ≥ 1280 px con salvataggio preferenza in `localStorage`), indicatore *Offline*, banner aggiornamento app, pulsante guidato *Installa app* su `beforeinstallprompt` e istruzioni di installazione per Android/Windows;
-- **Workflow GitHub Pages (`.github/workflows/deploy-pages.yml`):** build e verifica automatica (`typecheck`, `test`, `build`) con pubblicazione della sola cartella `dist/` (esclusi `local_references/`, backup e futuro `verifica-router/`);
-- **Verifica automatica completa:** `typecheck`, `eslint`, 44 test Vitest su 7 file (incluso `tests/unit/pwa.test.ts` e test UI offline/PWA in `AppFlow.test.tsx`) e `build` produzione (`dist/`) superati.
-- **Resta da eseguire:** attivare GitHub Pages dal pannello del repository (`Settings → Pages → Source: GitHub Actions`), verificare il deploy su `https://yanofred.github.io/censimento-wifi-pwa/` ed eseguire la prova pratica su Pixel 7 e Windows 11; il modulo di trasferimento file JSON/CSV con SHA-256 seguirà nella **Fase 7** (Opzione A).
+- **Adattamento Pixel 7 ↔ Windows 11 e controlli UI (`src/domain/pwa.ts`, `src/hooks/usePwa.ts`, `Header.tsx`, `ArchiveInfoDialog.tsx`, `App.tsx`, `global.css`):** vista iniziale adattiva (*Card* su Pixel 7, *Tabella* su schermi desktop ≥ 1280 px con preferenza salvata), indicatore *Offline*, banner aggiornamento app e pulsante guidato *Installa app*;
+- **Pubblicazione su GitHub Pages (`.github/workflows/deploy-pages.yml`):** repository pubblico `https://github.com/YanoFred/censimento-wifi-pwa.git` online su `https://yanofred.github.io/censimento-wifi-pwa/` con workflow automatico (solo `dist/`), potenziamento OCR locale su schermi scuri a 2 colonne e collaudo dal vivo sul Pixel 7 con salvataggio del 1° dispositivo.
 
 ### Fase 7 – Backup, sicurezza e collaudo
 
-Da pianificare:
-- esportazione JSON completa;
-- esportazione CSV;
-- importazione e ripristino;
-- prevenzione delle duplicazioni in importazione;
-- verifiche di sicurezza e privacy;
-- test finali e correzione dei problemi.
+**Stato:** **Sviluppo completato e verificato (`08/12/2026 16:15`), in attesa di prova manuale e approvazione utente.**
+
+Attività completate nella Fase 7 (Fasi 1.4 e 1.5 di `PIANO_PROGETTO_WIFI.md`):
+- **Sicurezza e PIN locale opzionale (`src/domain/security.ts`, `PinLockScreen.tsx`, `ArchiveInfoDialog.tsx`):** calcolo SHA-256 (Web Crypto API con fallback puro FIPS 180-4), PIN opzionale 4–6 cifre salvato esclusivamente come hash salato (`v1:<salt>:<sha256>`) e mai esportato nei backup, attivazione/modifica/disattivazione, blocco immediato e schermata di sblocco;
+- **Backup JSON completo con integrità SHA-256 (`src/domain/backup.ts`, `storage.ts`, `useWifiArchive.ts`):** esportazione `wifi_backup_AAAA-MM-GG.json` dei 4 cassetti senza fotografie né password Wi-Fi, aggiornamento timestamp ultimo backup, e **4 controlli automatici bloccanti** in importazione (JSON valido, schema v1 compatibile, coerenza dei collegamenti interni tra i 4 cassetti + assenza immagini, verifica esatta checksum SHA-256);
+- **Ripristino integrale e unione senza duplicati (`ImportBackupDialog.tsx`, `OnboardingView.tsx`, `storage.ts`):** scelta esplicita tra *Unisci e aggiorna senza duplicati* (confronto tramite UUID permanente e `updatedAt`, unione storico e allineamento contatore `DEV-xxxxxx` al massimo) e *Sostituisci tutto (Ripristino integrale)* con copia temporanea in memoria, resoconto finale e pulsante facoltativo **Scarica resoconto (.txt)**; pulsante **Importa backup JSON** disponibile anche nella schermata di Benvenuto;
+- **Esportazione CSV per Excel (`buildCsvExport`):** file `wifi_elenco_AAAA-MM-GG.csv` in UTF-8 con BOM e separatore `;` senza alcuna colonna password;
+- **Verifica automatica completa:** `typecheck`, `eslint`, **54 test Vitest su 9 file** (inclusi `tests/unit/security.test.ts`, `tests/unit/backup.test.ts` e flussi UI PIN + backup in `AppFlow.test.tsx`) e `build` produzione (`v0.7.0`) superati.
 
 ### Fase 8 – Sottoprogetto Verifica Archivio ↔ Router (PC Windows 11)
 
@@ -356,11 +355,11 @@ La qualità del riconoscimento del MAC address e l'affidabilità di esportazione
 
 ## 8. Ultime operazioni recenti
 
-- `F6-06` (`08/12/2026 15:12`): Potenziamento OCR locale su foto reali da fotocamera (binarizzazione adattiva locale, passaggio `SPARSE_TEXT` su layout a 2 colonne, supporto `(randomizzato)`/`Connessa` e filtro rumore intestazione QR); 45 test Vitest verdi.
-- `F6-05` (`08/12/2026 14:25`): Collegamento repository remoto `https://github.com/YanoFred/censimento-wifi-pwa.git`, verifica privacy su `git ls-files` e primo push di `main` su GitHub.
-- `M-09` (`08/12/2026 14:13`): Aggiornamento `PIANO_PROGETTO_WIFI.md` (v1.8) e `Registro_Operazioni.md` al termine dello sviluppo e verifica PWA Fase 6.
-- `F6-04` (`08/12/2026 14:13`): Verifica completa Fase 6 (`typecheck`, `eslint`, 44 test Vitest su 7 file verdi, `build` produzione con asset PWA in `dist/`).
-- `F6-03` (`08/12/2026 14:10`): Implementazione modulo `src/domain/pwa.ts`, hook `src/hooks/usePwa.ts`, adattamento vista iniziale Pixel 7 ↔ Windows 11 e controlli UI offline/installazione in `Header.tsx`, `ArchiveInfoDialog.tsx` e `App.tsx`.
+- `M-10` (`08/12/2026 16:15`): Aggiornamento `PIANO_PROGETTO_WIFI.md` (v1.9) e `Registro_Operazioni.md` al termine dello sviluppo e verifica Fase 7.
+- `F7-05` (`08/12/2026 16:15`): Aggiunta test `security.test.ts`, `backup.test.ts` e flussi PIN/importazione in `AppFlow.test.tsx`; verifica completa (`typecheck`, `eslint`, 54 test Vitest su 9 file verdi, `build` produzione `0.7.0`).
+- `F7-04` (`08/12/2026 16:13`): Realizzazione UI Fase 7 (`PinLockScreen.tsx`, `ImportBackupDialog.tsx`, aggiornamento `ArchiveInfoDialog.tsx`, `OnboardingView.tsx`, `App.tsx`, `global.css`) e correzione reset riepilogo in `ImportBackupDialog.tsx`.
+- `F7-03` (`08/12/2026 16:09`): Implementazione `exportRawArchive`, `importArchiveReplace`, `importArchiveMerge`, `recordLastBackupTimestamp`, `updateLocalPinHash` in `storage.ts` e `useWifiArchive.ts`.
+- `F7-02` (`08/12/2026 16:08`): Implementazione `src/domain/backup.ts` (export JSON con SHA-256, 4 controlli bloccanti, export CSV Excel UTF-8 BOM `;`, resoconto `.txt`).
 
 Per la cronologia completa vedere [Registro_Operazioni.md](Registro_Operazioni.md).
 

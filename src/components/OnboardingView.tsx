@@ -1,11 +1,13 @@
 interface OnboardingViewProps {
   onStartWithPhoto: () => void;
   onAddFirstDeviceManual: () => void;
+  onImportBackup?: () => void;
 }
 
 export function OnboardingView({
   onStartWithPhoto,
   onAddFirstDeviceManual,
+  onImportBackup,
 }: OnboardingViewProps) {
   return (
     <section className="onboarding-card" aria-labelledby="onboarding-title">
@@ -38,6 +40,15 @@ export function OnboardingView({
         >
           Inserisci manualmente
         </button>
+        {onImportBackup ? (
+          <button
+            type="button"
+            className="btn btn-tonal"
+            onClick={onImportBackup}
+          >
+            Importa backup JSON
+          </button>
+        ) : null}
       </div>
     </section>
   );

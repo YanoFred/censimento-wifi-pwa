@@ -596,4 +596,174 @@ describe('AppFlow — Prototipo archivio Fase 2 e Acquisizione Foto Fase 3', () 
       window.dispatchEvent(new Event('online'));
     });
   }, 15000);
+
+  it('attiva e verifica il PIN locale opzionale (blocco, errore su PIN errato, sblocco e disattivazione)', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByRole('button', { name: /Inserisci manualmente/i });
+    await user.click(screen.getByRole('button', { name: /^Archivio$/i }));
+
+    const settingsDialog = await screen.findByRole('dialog');
+    await user.click(
+      within(settingsDialog).getByRole('button', {
+        name: /Attiva PIN locale/i,
+      }),
+    );
+
+    await user.type(
+      within(settingsDialog).getByLabelText(/^Nuovo PIN/i),
+      '2468',
+    );
+    await user.type(
+      within(settingsDialog).getByLabelText(/Conferma nuovo PIN/i),
+      '2468',
+    );
+    await user.click(
+      within(settingsDialog).getByRole('button', { name: /Salva PIN/i }),
+    );
+
+    expect(
+      await within(settingsDialog).findByText(/Attivo \(4–6 cifre\)/i),
+    ).toBeInTheDocument();
+
+    // Blocca subito -> compare la schermata di sblocco
+    await user.click(
+      within(settingsDialog).getByRole('button', { name: /Blocca subito/i }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Archivio protetto da PIN/i }),
+    ).toBeInTheDocument();
+
+    // Tentativo errato
+    const lockInput = screen.getByLabelText(/PIN locale \(4–6 cifre\)/i);
+    await user.type(lockInput, '1111');
+    await user.click(screen.getByRole('button', { name: /Sblocca archivio/i }));
+    expect(await screen.findByText(/PIN errato/i)).toBeInTheDocument();
+
+    // Sblocco corretto
+    await user.clear(lockInput);
+    await user.type(lockInput, '2468');
+    await user.click(screen.getByRole('button', { name: /Sblocca archivio/i }));
+
+    expect(
+      await screen.findByRole('button', { name: /Inserisci manualmente/i }),
+    ).toBeInTheDocument();
+
+    // Disattiva PIN
+    await user.click(screen.getByRole('button', { name: /^Archivio$/i }));
+    const reopenedSettings = await screen.findByRole('dialog');
+    await user.click(
+      within(reopenedSettings).getByRole('button', { name: /Disattiva PIN/i }),
+    );
+    await user.type(
+      within(reopenedSettings).getByLabelText(/PIN attuale/i),
+      '2468',
+    );
+    await user.click(
+      within(reopenedSettings).getByRole('button', {
+        name: /Conferma disattivazione/i,
+      }),
+    );
+
+    expect(
+      await within(reopenedSettings).findByText(/^Disattivato$/i),
+    ).toBeInTheDocument();
+  }, 15000);
+
+  it('blocca un backup JSON alterato (SHA-256) e importa un backup valido in modalità Unisci', async () => {
+    const { buildBackupFile } = await import('../../src/domain/backup');
+    const { createDeviceManual, exportRawArchive } = await import(
+      '../../src/domain/storage'
+    );
+
+    await createDeviceManual({
+      name: 'Router Corridoio Demo',
+      category: 'router',
+      brand: 'MarcaDemo',
+      model: 'R10',
+      location: 'Corridoio',
+      notes: '',
+      status: 'active',
+      macAddress: '00:11:22:33:44:10',
+      macType: 'fixed',
+      ipAddress: '192.168.100.1',
+      ssid: 'ReteCasaDemo',
+      ipMode: 'manual',
+      wifiBand: '5ghz',
+      wifiChannel: '36',
+      connectionStatus: 'Connesso',
+      signalStrength: '',
+    });
+    const validBackup = await buildBackupFile(await exportRawArchive());
+    await clearArchive();
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Avvio importazione dalla schermata di Benvenuto
+    await user.click(
+      await screen.findByRole('button', { name: /Importa backup JSON/i }),
+    );
+    const importDialog = await screen.findByRole('dialog');
+    const fileInput = within(importDialog).getByTestId(
+      'import-json-input',
+    ) as HTMLInputElement;
+
+    // 1. File manomesso (SHA-256 non valido) -> bloccato
+    const tamperedBackup = {
+      ...validBackup,
+      payload: {
+        ...validBackup.payload,
+        dispositivi: [
+          {
+            ...validBackup.payload.dispositivi[0],
+            name: 'Router Manomesso',
+          },
+        ],
+      },
+    };
+    const badFile = new File([JSON.stringify(tamperedBackup)], 'bad.json', {
+      type: 'application/json',
+    });
+    await user.upload(fileInput, badFile);
+
+    expect(
+      await within(importDialog).findByText(/Checksum SHA-256 non corrispondente/i),
+    ).toBeInTheDocument();
+    expect(
+      within(importDialog).queryByRole('button', { name: /Avvia importazione/i }),
+    ).not.toBeInTheDocument();
+
+    // 2. File valido -> 4 controlli verdi e importazione completata
+    const goodFile = new File([JSON.stringify(validBackup)], 'good.json', {
+      type: 'application/json',
+    });
+    await user.upload(fileInput, goodFile);
+
+    await user.click(
+      await within(importDialog).findByLabelText(/Unisci e aggiorna senza duplicati/i),
+    );
+
+    const startBtn = await within(importDialog).findByRole('button', {
+      name: /Avvia importazione/i,
+    });
+    await user.click(startBtn);
+
+    expect(
+      await within(importDialog).findByRole('heading', {
+        name: /Importazione completata/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(importDialog).getByRole('button', {
+        name: /Scarica resoconto \(\.txt\)/i,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(importDialog).getByRole('button', { name: /^Chiudi$/i }),
+    );
+    expect(await screen.findByText('Router Corridoio Demo')).toBeInTheDocument();
+  }, 15000);
 });
